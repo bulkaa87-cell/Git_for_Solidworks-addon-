@@ -1,0 +1,26 @@
+name: build
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+jobs:
+  core:
+    # The runner has no SOLIDWORKS. This job builds and tests the parts that do not need it.
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Git identity for the test commits
+        run: |
+          git config --global user.name "CI"
+          git config --global user.email "ci@example.invalid"
+      - name: Build (core)
+        shell: powershell
+        run: .\build.ps1 -Core
+      - name: Offline tests
+        shell: powershell
+        run: |
+          New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\work" | Out-Null
+          .\build\tests\OfflineTests.exe "$env:RUNNER_TEMP\work"
+          if ($LASTEXITCODE -ne 0) { throw "$LASTEXITCODE tests failed" }

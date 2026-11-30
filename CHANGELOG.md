@@ -1,0 +1,29 @@
+# Changelog
+
+## 1.1.0 (2026-11-30)
+
+- Branches: make a branch from the current version or from any old version, switch, merge, rename, delete.
+  Before git changes the files, the add-in saves and closes the open documents of the project and opens them again after.
+- Merge window: if both branches changed the same file, you see the picture of each version and select the version to keep.
+- Version tree: one lane for each branch, merge nodes, labels for the branches and the milestones.
+- Milestones: a name for a version (a Git tag), for example "submitted".
+- Projects: a list of projects in Version History. Add a folder, rename, remove from the list.
+- Search in Version History (note, file name, branch, milestone, author, version ID).
+- Compare with the Current File: the picture of an old version and of the current file side by side.
+- Save a version from Version History: of one file, or of all changed and new files (for example exported STEP or PDF files).
+- Version History remembers its place and size. Changed and new files come first in the Now row.
+- Send to the Server (all branches and milestones) and Get from the Server (with the merge window for conflicts).
+- Settings window: color theme, picture size, versions to show, all branches, note at each save, referenced files,
+  warnings, send to the server. Project settings: name, author, server address with a test, history size and clean up, ignore list.
+- Dark theme. "Auto" follows the SOLIDWORKS color theme.
+- Two new buttons on the Git tab: Branches and Git Settings.
+- Installer (Setup.exe) with an entry in Apps and Features, an uninstaller and a silent mode.
+- The product name is now "Git for SOLIDWORKS".
+
+## 1.0.0 (2026-11-30)
+
+- Save Version and Save Version with Note: one click saves the document and the files it uses, and makes a Git version.
+- Version History with a picture of each file of each version. Double-click opens any version as a read-only copy.
+  An old assembly opens with its old parts.
+- Restore This Version, Save a Copy As.
+- Background send to the remote "origin".

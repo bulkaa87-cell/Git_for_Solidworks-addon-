@@ -1,0 +1,15 @@
+# Build output
+bin/
+build/
+dist/
+tests/bin/
+*.pdb
+
+# SOLIDWORKS interop assemblies are part of SOLIDWORKS; do not commit them
+lib/SolidWorks.Interop.*.dll
+
+# Editors and Windows
+.vs/
+*.user
+Thumbs.db
+desktop.ini
