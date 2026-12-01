@@ -174,6 +174,7 @@ namespace SolidWorksGit
             cardMenu.Items.Add(new ToolStripSeparator { Name = "sep2" });
             cardMenu.Items.Add(new ToolStripMenuItem("New Branch from This Version...", null, (s, e) => Run(() =>
                 BranchActions.NewBranch(this, repo, host, ui, menuCard.Row.Commit.Hash, "version " + menuCard.Row.Commit.Short))) { Name = "branch" });
+            cardMenu.Items.Add(new ToolStripMenuItem("Delete This Version...", null, (s, e) => DeleteVersion(menuCard.Row.Commit)) { Name = "delete" });
             ((ToolStripMenuItem)cardMenu.Items["open"]).Font = new Font(cardMenu.Font, FontStyle.Bold);
         }
 
@@ -227,6 +228,7 @@ namespace SolidWorksGit
             cardMenu.Items["savefile"].Visible = c.Row.IsNow && c.Status != ' ';
             cardMenu.Items["sep2"].Visible = !c.Row.IsNow;
             cardMenu.Items["branch"].Visible = !c.Row.IsNow;
+            cardMenu.Items["delete"].Visible = !c.Row.IsNow;
             Theme.ApplyStrip(cardMenu, Theme.Current);
         }
 
@@ -246,6 +248,7 @@ namespace SolidWorksGit
                 rowMenu.Items.Add("New Branch from This Version...", null, (s, e) => Run(() =>
                     BranchActions.NewBranch(this, repo, host, ui, c.Hash, "version " + c.Short)));
                 rowMenu.Items.Add("Add Milestone...", null, (s, e) => Run(() => BranchActions.AddMilestone(this, repo, ui, c)));
+                rowMenu.Items.Add("Delete This Version...", null, (s, e) => DeleteVersion(c));
                 foreach (RefLabel lab in c.Refs)
                 {
                     string name = lab.Name;
@@ -830,6 +833,38 @@ namespace SolidWorksGit
             if (c.Status == 'D') text += "\n\nThis version deletes the file. The add-in restores the last version before the delete.";
             if (MessageBox.Show(this, text, Paths.Product, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
             Run(() => host.RestoreVersion(repo, c.Row.Commit, c.Change, ui));
+        }
+
+        /// <summary>Deletes a version from the history. The later versions keep their files.</summary>
+        void DeleteVersion(CommitInfo c)
+        {
+            if (c == null) return;
+            string why;
+            try { why = repo.CannotDeleteVersion(c.Hash); }
+            catch (Exception ex) { why = ex.Message; }
+            if (why != null)
+            {
+                MessageBox.Show(this, why, Paths.Product, MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+            string files = string.Join("\n", c.Files.Take(8).Select(f => "    " + FileKinds.NameOf(f.Path))) + (c.Files.Count > 8 ? "\n    ..." : "");
+            string text = "Delete version " + c.Short + " from the history?\n\n" +
+                          c.Time.ToString("yyyy-MM-dd HH:mm") + "  " + c.Subject + "\n" + files + "\n\n" +
+                          "The later versions keep their files. The files in the folder do not change. " +
+                          "A branch that ends with this version moves to the version before it.";
+            RefLabel current = c.Refs.FirstOrDefault(r => r.Kind == "current");
+            if (current != null)
+                text += "\n\nThis is the newest version of the current branch '" + current.Name + "'. After the delete, " +
+                        "the Now row shows the files of this version as NOT SAVED. Save Version can save them again.";
+            text += "\n\nYou cannot undo this.";
+            if (MessageBox.Show(this, text, Paths.Product, MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
+                return;
+            Run(() =>
+            {
+                repo.DeleteVersion(c.Hash);
+                ui.Status("Git: version " + c.Short + " is deleted from the history.");
+                return true;
+            });
         }
 
         void SaveCopy(Card c)

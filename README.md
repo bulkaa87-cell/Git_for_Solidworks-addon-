@@ -18,6 +18,8 @@ with a picture of each file. A double-click opens any version of any file.
 - **Change an old version**: open an old part from Version History, change it, and click Save Version.
   The add-in asks for the name of a new branch. It makes the branch from that version and saves your changes there as a new version.
 - **Parts and assembly from branches**: one part file for each branch in a folder, and an assembly with all these parts.
+- **Delete a version** from the history. The later versions keep their files.
+- **No account necessary**: all versions stay on your computer. The first use asks only for your name.
 - **Milestones**: give a version a name, for example "submitted".
 - **Projects**: one project = one folder with a version history. The history window keeps a list of your projects.
 - **Restore** an old version as the current file. The add-in first saves the current file as a version.
@@ -63,6 +65,10 @@ To remove the add-in, use **Windows Settings > Apps**, or run `Uninstall.exe` in
 | **Branches** | Opens the list of branches: Switch To, New Branch, Merge into Current, Rename, Delete, Parts and Assembly. |
 | **Git Settings** | The settings of the add-in and of the project. |
 
+If Git on the computer has no name for the versions, the add-in first asks for your name. No account and no online
+registration are necessary. The e-mail address is optional: without it, the add-in uses a local address (`name@computer.local`).
+You can change the name of a project in **Git Settings**.
+
 The first **Save Version** in a folder asks one question: make a version history (a Git repository) in this folder?
 The add-in then writes `.gitattributes` (CAD files are binary) and `.gitignore` (the lock files `~$*` and backup files).
 Keep each project in its own folder.
@@ -74,8 +80,12 @@ Keep each project in its own folder.
 - **Show**: "This document and the files it uses", or "All files in the project". **All branches** shows the versions of all branches.
 - **Find**: shows only the versions whose note, file name, branch, milestone, author or ID has the text.
 - The top row **Now** shows the files in the folder. **NOT SAVED** marks a file that changed after the last version.
-- Right-click a picture: Open, Compare with the Current File, Restore This Version, Save a Copy As, New Branch from This Version.
-- Right-click a version row: New Branch from This Version, Add Milestone, Switch to or Merge a branch, Copy the Version ID.
+- Right-click a picture: Open, Compare with the Current File, Restore This Version, Save a Copy As, New Branch from This Version,
+  Delete This Version.
+- Right-click a version row: New Branch from This Version, Add Milestone, Delete This Version, Switch to or Merge a branch, Copy the Version ID.
+- **Delete This Version** removes the version from the history. Each later version keeps its own files, author, date and note.
+  The files in the folder do not change. A branch that ends with this version moves to the version before it.
+  The add-in does not delete the first version, a merge version, a version with a milestone, or a version that is on the server.
 
 ![Compare an old version with the current file](docs/images/compare-dark.png)
 

@@ -14,8 +14,8 @@ using SolidWorks.Interop.swpublished;
 [assembly: System.Reflection.AssemblyTitle("Git for SOLIDWORKS")]
 [assembly: System.Reflection.AssemblyProduct("Git for SOLIDWORKS")]
 [assembly: System.Reflection.AssemblyVersion("1.0.0.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.3.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersion("1.3.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.4.0.0")]
+[assembly: System.Reflection.AssemblyInformationalVersion("1.4.0")]
 
 namespace SolidWorksGit
 {
@@ -197,10 +197,41 @@ namespace SolidWorksGit
             Save(true);
         }
 
+        bool identityOk;
+
+        /// <summary>Git writes a name and an e-mail address into each version. If git has none on this computer,
+        /// the add-in asks for the name one time (no account is necessary). Returns false if the user cancels.</summary>
+        bool EnsureIdentity(string dir)
+        {
+            if (identityOk) return true;
+            try
+            {
+                if (!GitIdentity.IsSet(dir))
+                {
+                    using (var f = new IdentityForm(GitIdentity.Global("user.name") ?? System.Environment.UserName, GitIdentity.Global("user.email")))
+                    {
+                        if (f.ShowDialog(ui.Owner) != DialogResult.OK) return false;
+                        GitIdentity.SaveGlobal(f.AuthorName, f.AuthorEmail);
+                        ui.Status("Git: the versions get the name " + f.AuthorName + " <" + f.AuthorEmail + ">. Change it in Git Settings.");
+                    }
+                }
+                identityOk = true;
+            }
+            catch (Exception ex)
+            {
+                // For example, Git is not installed: the command shows its own message.
+                Paths.Log("Identity: " + ex.Message);
+            }
+            return true;
+        }
+
         void Save(bool withNote)
         {
             try
             {
+                var active = sw.ActiveDoc as ModelDoc2;
+                string activePath = active != null ? active.GetPathName() : null;
+                if (!string.IsNullOrEmpty(activePath) && !EnsureIdentity(Path.GetDirectoryName(activePath))) return;
                 SaveResult result;
                 GitRepo repo = VersionSaver.SaveActive(sw, ui, withNote, out result);
                 if (repo == null) return;
@@ -306,6 +337,7 @@ namespace SolidWorksGit
                 string docName;
                 GitRepo repo = FindProject(true, out scope, out docName);
                 if (repo == null) return;
+                EnsureIdentity(repo.Root);
                 Settings.Current.Touch(repo.Root);
                 if (history != null && !history.IsDisposed)
                 {
@@ -341,6 +373,7 @@ namespace SolidWorksGit
                 string docName;
                 GitRepo repo = FindProject(true, out scope, out docName);
                 if (repo == null) return;
+                EnsureIdentity(repo.Root);
                 using (var f = new BranchManagerForm(repo, new SwHistoryHost(sw), ui))
                 {
                     f.ShowDialog(ui.Owner);

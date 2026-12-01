@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.4.0 (2026-12-01)
+
+- Delete This Version (right-click a picture or a version row in Version History). The version goes away from the history.
+  Each later version keeps its own files, author, date and note. The files in the folder do not change.
+  A branch that ends with this version moves to the version before it. The add-in does not delete the first version,
+  a merge version, a version with a milestone, or a version that is on the server.
+- Your name for the versions: if Git on the computer has no name and no e-mail address, the add-in asks for the name one time.
+  No account and no online registration are necessary. The e-mail address is optional: without it, the add-in uses a local
+  address (name@computer.local). Before, the first Save Version stopped with the Git error "Author identity unknown".
+
 ## 1.3.0 (2026-12-01)
 
 - Parts and Assembly from Branches: a new command in the Branches window and in the Branch menu of Version History.

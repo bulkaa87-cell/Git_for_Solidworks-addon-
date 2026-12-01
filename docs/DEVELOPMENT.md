@@ -4,8 +4,8 @@
 
 | Folder | Content | Needs SOLIDWORKS |
 |---|---|---|
-| `src/Core` | Git layer (`Git.cs`, `GitBranches.cs`), the tree layout (`Graph.cs`), settings and projects (`Settings.cs`), pictures (`Thumbnails.cs`), restore (`VersionFiles.cs`), copies of old versions (`VersionCopy.cs`), part files of branches (`BranchExport.cs`) | no |
-| `src/Ui` | The history window (`HistoryForm.cs`, `Timeline.cs`), dialogs, Parts and Assembly (`PartsAssembly.cs`), the settings window, the theme | no |
+| `src/Core` | Git layer (`Git.cs`, `GitBranches.cs`), the tree layout (`Graph.cs`), settings and projects (`Settings.cs`), pictures (`Thumbnails.cs`), restore (`VersionFiles.cs`), copies of old versions (`VersionCopy.cs`), part files of branches (`BranchExport.cs`), the name for the versions (`GitIdentity.cs`) | no |
+| `src/Ui` | The history window (`HistoryForm.cs`, `Timeline.cs`), dialogs, Parts and Assembly (`PartsAssembly.cs`), the name window (`IdentityForm.cs`), the settings window, the theme | no |
 | `src/SolidWorks` | The add-in (`Addin.cs`: tab, menu, commands) and the SOLIDWORKS work (`SwOps.cs`: save, open old versions, a new branch from an old version, close and open documents, the assembly of the branch parts) | yes |
 | `installer` | `Setup.cs` (one exe with the add-in files as a zip resource) and its manifest | no |
 | `tools` | `MakeIcons.cs` (draws the button icons and the setup icon), `dev-register.ps1` | no |
@@ -50,15 +50,15 @@ tests\InstallerTest.ps1 -Setup <exe> -Work <folder>
 
 The repository is https://github.com/bulkaa87-cell/Git_for_Solidworks-addon- (branch `main`). To make a release:
 
-1. Run `release.ps1`. It writes `dist\SolidWorksGit-Setup-1.3.0.exe`, `dist\GitForSolidWorks-1.3.0.zip` and `dist\SHA256SUMS.txt`.
+1. Run `release.ps1`. It writes `dist\SolidWorksGit-Setup-1.4.0.exe`, `dist\GitForSolidWorks-1.4.0.zip` and `dist\SHA256SUMS.txt`.
 2. Send the commits and the tag:
    ```
    git push origin main
-   git push origin v1.3.0
+   git push origin v1.4.0
    ```
 3. Make the release with the GitHub CLI (or on the Releases page):
    ```
-   gh release create v1.3.0 dist\SolidWorksGit-Setup-1.3.0.exe dist\GitForSolidWorks-1.3.0.zip dist\SHA256SUMS.txt --title "Git for SOLIDWORKS 1.3.0" --notes-file CHANGELOG.md
+   gh release create v1.4.0 dist\SolidWorksGit-Setup-1.4.0.exe dist\GitForSolidWorks-1.4.0.zip dist\SHA256SUMS.txt --title "Git for SOLIDWORKS 1.4.0" --notes-file CHANGELOG.md
    ```
 
 The CI workflow (`.github/workflows/build.yml`) builds and tests the parts without SOLIDWORKS on each push.

@@ -82,6 +82,8 @@ static class OfflineTests
         TestBranches(work);
         TestVersionCopy(work);
         TestPartsAssembly(work);
+        TestDeleteVersion(work);
+        TestIdentity(work);
         TestGraph();
         TestSettingsAndTheme(work);
         TestWindowWithoutPictures(work);
@@ -448,6 +450,90 @@ static class OfflineTests
         Check(why != null && why.Contains("outside the project"), "Make refuses a folder in the project");
         why = PartsAssembly.Make(repo, host, rel, new List<BranchPart>(), "W_assembly.SLDASM", folder, q => true, null, out asmPath);
         Check(why == "Select one or more branches.", "Make without branches gives a message");
+    }
+
+    static string Show(GitRepo repo, string rev, string format)
+    {
+        return Git.Must(repo.Root, "log", "-1", "--format=" + format, rev).Trim();
+    }
+
+    /// <summary>Delete a version: the later versions keep their snapshots, authors and dates; the branches move.</summary>
+    static void TestDeleteVersion(string work)
+    {
+        string dir = Path.Combine(work, "Видалення версій");
+        Directory.CreateDirectory(dir);
+        GitRepo repo = GitRepo.Init(dir);
+        string root = repo.ResolveCommit("HEAD");
+        string rel = "p.SLDPRT";
+        byte[] v1 = RandomBytes(3000, 31), v2 = RandomBytes(3000, 32), v3 = RandomBytes(3000, 33), v4 = RandomBytes(3000, 34);
+        File.WriteAllBytes(repo.Full(rel), v1);
+        string c1 = repo.ResolveCommit(repo.SaveVersion(new List<string> { rel }, rel, "one").Hash);
+        File.WriteAllBytes(repo.Full(rel), v2);
+        string c2 = repo.ResolveCommit(repo.SaveVersion(new List<string> { rel }, rel, "two").Hash);
+        File.WriteAllBytes(repo.Full(rel), v3);
+        string c3 = repo.ResolveCommit(repo.SaveVersion(new List<string> { rel }, rel, "three").Hash);
+        string main = repo.CurrentBranch();
+        repo.CreateBranch("side", c2);
+        repo.SwitchBranch("side");
+        File.WriteAllBytes(repo.Full(rel), v4);
+        string c4 = repo.ResolveCommit(repo.SaveVersion(new List<string> { rel }, rel, "four").Hash);
+        repo.SwitchBranch(main);
+        string tree3 = Show(repo, c3, "%T"), tree4 = Show(repo, c4, "%T");
+        string who3 = Show(repo, c3, "%an|%ae|%at|%cn|%ce|%ct|%B");
+
+        Check(repo.CannotDeleteVersion(root) != null, "the first version of the history cannot go away");
+        repo.CreateTag("milestone-1", c1, null);
+        string tagWhy = repo.CannotDeleteVersion(c1);
+        Check(tagWhy != null && tagWhy.Contains("milestone"), "a version with a milestone cannot go away: " + tagWhy);
+        Check(repo.CannotDeleteVersion(c2) == null, "a version in the middle can go away");
+
+        // Delete version 2: main (3) and side (4) come after it.
+        int n = repo.DeleteVersion(c2);
+        string m = repo.ResolveCommit(main), s = repo.ResolveCommit("side");
+        Check(n == 2 && m != c3 && s != c4, "DeleteVersion writes the 2 later versions again: " + n);
+        Check(Show(repo, m, "%P") == c1 && Show(repo, s, "%P") == c1, "the later versions now come after version 1");
+        Check(Show(repo, m, "%T") == tree3 && Show(repo, s, "%T") == tree4, "the later versions keep their files (the same snapshots)");
+        Check(Show(repo, m, "%an|%ae|%at|%cn|%ce|%ct|%B") == who3, "the later version keeps its author, dates and note");
+        Check(File.ReadAllBytes(repo.Full(rel)).SequenceEqual(v3) && repo.ChangedTrackedFiles().Count == 0, "the files in the folder do not change");
+        Check(repo.ResolveCommit("milestone-1") == c1, "the milestone stays on version 1");
+        Check(!Git.Must(repo.Root, "log", "--all", "--format=%H").Contains(c2), "no branch has version 2 any more");
+
+        // Delete the newest version of the current branch: the branch moves back, the file stays as it is.
+        n = repo.DeleteVersion(m);
+        Check(n == 0 && repo.ResolveCommit(main) == c1, "the current branch moves to the version before the deleted one");
+        Check(File.ReadAllBytes(repo.Full(rel)).SequenceEqual(v3) && repo.ChangedTrackedFiles().Contains(rel),
+              "the file of the deleted version stays in the folder, as a change that is not in a version");
+        Check(repo.ResolveCommit("side") == s, "the other branch does not change");
+    }
+
+    /// <summary>The name and the e-mail address for the versions: with an empty global git configuration.</summary>
+    static void TestIdentity(string work)
+    {
+        string oldGlobal = Environment.GetEnvironmentVariable("GIT_CONFIG_GLOBAL");
+        string oldNoSystem = Environment.GetEnvironmentVariable("GIT_CONFIG_NOSYSTEM");
+        string cfg = Path.Combine(work, "empty-global.gitconfig");
+        File.WriteAllText(cfg, "");
+        Environment.SetEnvironmentVariable("GIT_CONFIG_GLOBAL", cfg);
+        Environment.SetEnvironmentVariable("GIT_CONFIG_NOSYSTEM", "1");
+        try
+        {
+            string dir = Path.Combine(work, "без імені");
+            Directory.CreateDirectory(dir);
+            Check(!GitIdentity.IsSet(dir), "IsSet: an empty git configuration has no name");
+            string local = GitIdentity.LocalEmail("Іван Петренко");
+            Check(local.EndsWith(".local") && local.IndexOf('@') > 0 && GitIdentity.CheckEmail(local) == null, "LocalEmail without Latin letters: " + local);
+            Check(GitIdentity.LocalEmail("Jane Doe").StartsWith("jane.doe@"), "LocalEmail: " + GitIdentity.LocalEmail("Jane Doe"));
+            Check(GitIdentity.CheckEmail("name") != null && GitIdentity.CheckEmail("a b@c") != null && GitIdentity.CheckEmail("a@b.c") == null, "CheckEmail");
+            GitIdentity.SaveGlobal("Test User", local);
+            Check(GitIdentity.IsSet(dir) && GitIdentity.Global("user.name") == "Test User", "SaveGlobal writes the name for all projects");
+            GitRepo repo = GitRepo.Init(dir);
+            Check(repo.HasCommits() && Show(repo, "HEAD", "%an <%ae>") == "Test User <" + local + ">", "the first version has the new name: " + Show(repo, "HEAD", "%an <%ae>"));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("GIT_CONFIG_GLOBAL", oldGlobal);
+            Environment.SetEnvironmentVariable("GIT_CONFIG_NOSYSTEM", oldNoSystem);
+        }
     }
 
     static void TestGraph()

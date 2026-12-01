@@ -368,6 +368,166 @@ namespace SolidWorksGit
             MustRun(new[] { "tag", "-d", name });
         }
 
+        /// <summary>Why a version cannot go away from the history, or null.</summary>
+        public string CannotDeleteVersion(string commit)
+        {
+            string full = ResolveCommit(commit);
+            if (full == null) return "Version " + commit + " is not in this project.";
+            string shortHash = full.Substring(0, 7);
+            if (CurrentBranch() == null) return "Switch to a branch first.";
+            if (MergeInProgress()) return "A merge is not finished. In the Branch menu, click Continue Open Merge or Cancel Open Merge.";
+            string[] parents = ParentsOf(full);
+            if (parents.Length == 0) return "Version " + shortHash + " is the first version of the history. It cannot go away.";
+            if (parents.Length > 1) return "Version " + shortHash + " is a merge of two branches. A merge version cannot go away.";
+            string tags = MustRun(new[] { "tag", "--points-at", full }).Trim();
+            if (tags.Length > 0)
+                return "Version " + shortHash + " has the milestone '" + tags.Split('\n')[0].Trim() + "'. Delete the milestone first (right-click the version).";
+            string remote = MustRun(new[] { "branch", "-r", "--contains", full }).Trim();
+            if (remote.Length > 0)
+                return "Version " + shortHash + " is on the server already (" + remote.Split('\n')[0].Trim() + "). " +
+                       "Other people can have it, thus the add-in does not delete it.";
+            return null;
+        }
+
+        string[] ParentsOf(string full)
+        {
+            string[] parts = MustRun(new[] { "rev-list", "--parents", "-n", "1", full }).Trim()
+                .Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            return parts.Skip(1).ToArray();
+        }
+
+        /// <summary>Deletes a version from the history. Each later version keeps its own files: git writes the same
+        /// snapshot again with a new parent. Thus only this version goes away. The branches and the milestones of the
+        /// later versions move to the new versions. A branch that ends with this version moves to the version before it.
+        /// The files in the folder do not change. Returns the number of later versions that git wrote again.</summary>
+        public int DeleteVersion(string commit)
+        {
+            string why = CannotDeleteVersion(commit);
+            if (why != null) throw new GitException(why);
+            string target = ResolveCommit(commit);
+            string parent = ParentsOf(target)[0];
+
+            // The branches and the milestones that have the version in their history: name, object, type, commit.
+            var refs = new List<string[]>();
+            string text = MustRun(new[] { "for-each-ref", "--contains", target,
+                "--format=%(refname)%1f%(objectname)%1f%(objecttype)%1f%(*objectname)", "refs/heads", "refs/tags" });
+            foreach (string line in text.Split('\n'))
+            {
+                string[] f = line.TrimEnd('\r').Split('\x1f');
+                if (f.Length < 4 || f[0].Length == 0) continue;
+                refs.Add(new[] { f[0], f[1], f[2], f[2] == "tag" ? f[3] : f[1] });
+            }
+
+            // The later versions, parents first. Each keeps its snapshot (tree), author, dates and note.
+            var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { { target, parent } };
+            int count = 0;
+            List<string> tips = refs.Select(r => r[3]).Where(t => !string.Equals(t, target, StringComparison.OrdinalIgnoreCase)).Distinct().ToList();
+            if (tips.Count > 0)
+            {
+                var args = new List<string> { "rev-list", "--topo-order", "--reverse", "--parents", "--ancestry-path" };
+                args.AddRange(tips);
+                args.Add("^" + target);
+                foreach (string line in MustRun(args).Split('\n'))
+                {
+                    string[] parts = line.Trim().Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+                    if (parts.Length == 0) continue;
+                    var parents = new List<string>();
+                    foreach (string p in parts.Skip(1))
+                    {
+                        string np;
+                        if (!map.TryGetValue(p, out np)) np = p;
+                        if (!parents.Contains(np, StringComparer.OrdinalIgnoreCase)) parents.Add(np);
+                    }
+                    map[parts[0]] = CopyCommit(parts[0], parents);
+                    count++;
+                }
+            }
+
+            // Move the branches and the milestones.
+            string head = CurrentBranch();
+            bool headMoved = false;
+            foreach (string[] r in refs)
+            {
+                string to;
+                if (!map.TryGetValue(r[3], out to)) continue;
+                if (r[2] == "tag")
+                {
+                    // A milestone with a note (an annotated tag): git makes it again on the new version.
+                    string name = r[0].Substring("refs/tags/".Length);
+                    string note = MustRun(new[] { "tag", "-l", "--format=%(contents)", name });
+                    WithMessageFile(note, file => MustRun(new[] { "tag", "-f", "-a", name, "-F", file, to }));
+                }
+                else
+                {
+                    MustRun(new[] { "update-ref", "-m", "delete version " + target.Substring(0, 7), r[0], to, r[1] });
+                }
+                if (head != null && r[0] == "refs/heads/" + head) headMoved = true;
+            }
+            // The index follows the new HEAD. The files in the folder stay as they are.
+            if (headMoved) MustRun(new[] { "reset", "-q" });
+            return count;
+        }
+
+        /// <summary>Writes a commit again with other parents: the same tree, author, committer, dates and message.</summary>
+        string CopyCommit(string commit, IList<string> parents)
+        {
+            string raw = MustRun(new[] { "cat-file", "commit", commit });
+            int split = raw.IndexOf("\n\n", StringComparison.Ordinal);
+            string headers = split < 0 ? raw : raw.Substring(0, split);
+            string message = split < 0 ? "" : raw.Substring(split + 2);
+            string tree = null;
+            var env = new Dictionary<string, string>();
+            foreach (string h in headers.Split('\n'))
+            {
+                if (h.StartsWith("tree ")) tree = h.Substring(5).Trim();
+                else if (h.StartsWith("author ")) Person(h.Substring(7), "AUTHOR", env);
+                else if (h.StartsWith("committer ")) Person(h.Substring(10), "COMMITTER", env);
+            }
+            if (tree == null) throw new GitException("Git cannot read version " + commit + ".");
+            string result = null;
+            WithMessageFile(message, file =>
+            {
+                var args = new List<string> { "commit-tree", tree };
+                foreach (string p in parents)
+                {
+                    args.Add("-p");
+                    args.Add(p);
+                }
+                args.Add("-F");
+                args.Add(file);
+                GitResult r = Git.Run(Root, args, false, 120000, env);
+                if (!r.Ok) throw new GitException(Git.FailText(args, r));
+                result = r.Out.Trim();
+                return result;
+            });
+            return result;
+        }
+
+        /// <summary>"Name &lt;mail&gt; 1733000000 +0100" gives GIT_AUTHOR_NAME, GIT_AUTHOR_EMAIL and GIT_AUTHOR_DATE
+        /// (or the COMMITTER values).</summary>
+        static void Person(string value, string who, Dictionary<string, string> env)
+        {
+            int lt = value.IndexOf('<'), gt = value.LastIndexOf('>');
+            if (lt < 0 || gt < lt) return;
+            env["GIT_" + who + "_NAME"] = value.Substring(0, lt).Trim();
+            env["GIT_" + who + "_EMAIL"] = value.Substring(lt + 1, gt - lt - 1);
+            env["GIT_" + who + "_DATE"] = value.Substring(gt + 1).Trim();
+        }
+
+        static void WithMessageFile(string message, Func<string, string> action)
+        {
+            string file = Path.GetTempFileName();
+            try
+            {
+                File.WriteAllText(file, message, new UTF8Encoding(false));
+                action(file);
+            }
+            finally
+            {
+                try { File.Delete(file); } catch (Exception) { }
+            }
+        }
+
         /// <summary>A value of the settings of this repository only (git config --local), or null.</summary>
         public string GetLocalConfig(string key)
         {

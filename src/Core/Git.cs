@@ -95,8 +95,10 @@ namespace SolidWorksGit
             return sb.ToString();
         }
 
-        /// <summary>Runs git in workDir. The add-in adds options that make the output easy to read.</summary>
-        public static GitResult Run(string workDir, IEnumerable<string> args, bool binaryOut = false, int timeoutMs = 120000)
+        /// <summary>Runs git in workDir. The add-in adds options that make the output easy to read.
+        /// env gives more environment variables (for example the author and the date of a commit).</summary>
+        public static GitResult Run(string workDir, IEnumerable<string> args, bool binaryOut = false, int timeoutMs = 120000,
+                                    IDictionary<string, string> env = null)
         {
             if (Exe == null)
                 throw new GitException("Git is not installed. Install Git for Windows (https://git-scm.com), then try again.");
@@ -122,6 +124,10 @@ namespace SolidWorksGit
             psi.StandardErrorEncoding = Utf8;
             psi.EnvironmentVariables["GIT_TERMINAL_PROMPT"] = "0";
             psi.EnvironmentVariables["GIT_OPTIONAL_LOCKS"] = "0";
+            if (env != null)
+            {
+                foreach (var kv in env) psi.EnvironmentVariables[kv.Key] = kv.Value;
+            }
 
             using (Process p = Process.Start(psi))
             {

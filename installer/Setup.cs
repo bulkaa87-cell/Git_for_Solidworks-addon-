@@ -24,15 +24,15 @@ using Microsoft.Win32;
 
 [assembly: AssemblyTitle("Git for SOLIDWORKS Setup")]
 [assembly: AssemblyProduct("Git for SOLIDWORKS")]
-[assembly: AssemblyVersion("1.3.0.0")]
-[assembly: AssemblyFileVersion("1.3.0.0")]
+[assembly: AssemblyVersion("1.4.0.0")]
+[assembly: AssemblyFileVersion("1.4.0.0")]
 
 namespace SolidWorksGitSetup
 {
     static class Product
     {
         public const string Name = "Git for SOLIDWORKS";
-        public const string Version = "1.3.0";
+        public const string Version = "1.4.0";
         public const string Publisher = "Git for SOLIDWORKS contributors";
         public const string Clsid = "{48FA153D-FB2C-476A-9898-96FD32B377BA}";
         public const string ProgId = "SolidWorksGit.Addin";
