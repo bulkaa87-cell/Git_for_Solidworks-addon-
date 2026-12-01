@@ -33,6 +33,12 @@ static class LiveTest
         public void Error(string t) { Boxes.Add("error: " + t); }
         public void Status(string t) { Statuses.Add(t); }
         public string AskNote(string f) { return ""; }
+        public readonly List<string> Texts = new List<string>();
+        public string AskText(string title, string text, string initial, Func<string, string> check)
+        {
+            Texts.Add(title + ": " + text);
+            return initial;
+        }
     }
 
     [STAThread]
@@ -218,6 +224,58 @@ static class LiveTest
         Check(oldP != null && oldP.GetPathName().StartsWith(Paths.Versions, StringComparison.OrdinalIgnoreCase) && Math.Abs(Thickness(oldP) - 0.010) < 1e-7,
               "nested: P inside the old sub is the old copy, 10 mm: " + (oldP == null ? "none" : oldP.GetPathName() + ", " + Thickness(oldP) * 1000 + " mm"));
         CloseTestDocs();
+
+        // 11. Save Version on a changed old version of a part: the add-in makes a new branch from that version,
+        //     saves the part into the project folder and makes a version on the new branch.
+        string srcName = "branch-src-" + stamp;
+        string srcPath = Path.Combine(dir, srcName + ".SLDPRT");
+        string mainBranch = repo.CurrentBranch();
+        ModelDoc2 sp = NewBox(srcPath, 0.010);
+        SaveResult s1;
+        VersionSaver.SaveDocument(sw, sp, ui, false, out s1);
+        AddBox(sp, 0.010, 0.010);   // 10 -> 20 mm
+        sp.EditRebuild3();
+        SaveResult s2;
+        VersionSaver.SaveDocument(sw, sp, ui, false, out s2);
+        Check(s1 != null && !s1.NoChange && s2 != null && !s2.NoChange, "old version to branch: versions 1 (10 mm) and 2 (20 mm) of the part");
+        CloseTestDocs();
+        string sv1 = repo.ResolveCommit(s1.Hash);
+        string srcCopy = VersionOpener.Extract(sw, repo, sv1, srcName + ".SLDPRT");
+        ModelDoc2 oldSrc = VersionOpener.OpenFile(sw, srcCopy, true);
+        Check(oldSrc != null && oldSrc.IsOpenedReadOnly() && Math.Abs(PartThickness(oldSrc) - 0.010) < 1e-7, "version 1 of the part opens read-only, 10 mm");
+        AddBox(oldSrc, 0.010, 0.030);   // the old version: 10 -> 40 mm
+        oldSrc.EditRebuild3();
+        ui.Boxes.Clear();
+        ui.Texts.Clear();
+        SaveResult s3;
+        GitRepo sr = VersionSaver.SaveDocument(sw, oldSrc, ui, false, out s3);
+        string newBranch = repo.CurrentBranch();
+        Check(ui.Texts.Count == 1 && ui.Texts[0].Contains("is version " + sv1.Substring(0, 7)), "the add-in asks for the name of the new branch: " + string.Join(" | ", ui.Texts));
+        Check(sr != null && s3 != null && !s3.NoChange && newBranch == srcName + "-" + sv1.Substring(0, 7),
+              "Save Version on the old version makes branch '" + newBranch + "' with a version: " + string.Join(" | ", ui.Boxes));
+        CommitInfo s3c = repo.Log(null, 1)[0];
+        Check(s3c.Parents.Length == 1 && s3c.Parents[0] == sv1, "the new version comes directly after version 1");
+        var nowDoc = sw.GetOpenDocumentByName(srcPath) as ModelDoc2;
+        Check(nowDoc != null && !nowDoc.IsOpenedReadOnly() && Math.Abs(PartThickness(nowDoc) - 0.040) < 1e-7,
+              "the open document is now the project file, not read-only, 40 mm: " + (nowDoc == null ? "not open" : nowDoc.GetPathName()));
+        Check(ReadShared(srcPath).SequenceEqual(repo.ReadBlob(repo.BlobOf("HEAD", srcName + ".SLDPRT"))), "the file in the folder is the new version");
+        ui.Boxes.Clear();
+        bool backToMain = BranchActions.Switch(null, repo, host, ui, mainBranch);
+        CloseTestDocs();
+        ModelDoc2 sm = VersionOpener.OpenFile(sw, srcPath, false);
+        Check(backToMain && Math.Abs(PartThickness(sm) - 0.020) < 1e-7, "branch '" + mainBranch + "' keeps version 2 (20 mm): " + PartThickness(sm) * 1000);
+        CloseTestDocs();
+    }
+
+    /// <summary>The bytes of a file that SOLIDWORKS can hold open for writing.</summary>
+    static byte[] ReadShared(string path)
+    {
+        using (var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+        using (var ms = new MemoryStream())
+        {
+            fs.CopyTo(ms);
+            return ms.ToArray();
+        }
     }
 
     /// <summary>The path of a document, or null if SOLIDWORKS closed it while the test held the object.</summary>

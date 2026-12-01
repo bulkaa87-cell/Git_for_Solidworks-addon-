@@ -876,6 +876,11 @@ namespace SolidWorksGit
             public void Error(string text) { MessageBox.Show(form, text, Paths.Product, MessageBoxButtons.OK, MessageBoxIcon.Error); }
             public void Status(string text) { form.statusLabel.Text = text; }
             public string AskNote(string fileName) { return ""; }
+            public string AskText(string title, string text, string initial, Func<string, string> check)
+            {
+                using (var f = new TextPrompt(title, text, initial, check))
+                    return f.ShowDialog(form) == DialogResult.OK ? f.Value : null;
+            }
         }
     }
 }

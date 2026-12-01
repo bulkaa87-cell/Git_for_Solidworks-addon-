@@ -17,6 +17,9 @@ namespace SolidWorksGit
         void Status(string text);
         /// <summary>Returns the note, or null if the user cancels.</summary>
         string AskNote(string fileName);
+        /// <summary>Asks for one line of text. check gives an error text or null.
+        /// Returns the text, or null if the user cancels.</summary>
+        string AskText(string title, string text, string initial, Func<string, string> check);
     }
 
     public static class Paths
@@ -47,10 +50,14 @@ namespace SolidWorksGit
             if (string.IsNullOrEmpty(path)) return false;
             try
             {
-                return Path.GetFullPath(path).StartsWith(Versions + "\\", StringComparison.OrdinalIgnoreCase);
+                // GetFullPath on both sides: it also makes short 8.3 names (ANONYM~1) long.
+                return Path.GetFullPath(path).StartsWith(VersionsFull + "\\", StringComparison.OrdinalIgnoreCase);
             }
             catch (Exception) { return false; }
         }
+
+        /// <summary>The version cache folder as Path.GetFullPath gives it (long names, no "\" at the end).</summary>
+        public static string VersionsFull { get { return Path.GetFullPath(Versions).TrimEnd('\\'); } }
 
         /// <summary>A short key for a repository folder (8 hex characters).</summary>
         public static string RepoKey(string root)

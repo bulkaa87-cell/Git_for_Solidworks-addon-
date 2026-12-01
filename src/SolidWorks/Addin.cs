@@ -14,8 +14,8 @@ using SolidWorks.Interop.swpublished;
 [assembly: System.Reflection.AssemblyTitle("Git for SOLIDWORKS")]
 [assembly: System.Reflection.AssemblyProduct("Git for SOLIDWORKS")]
 [assembly: System.Reflection.AssemblyVersion("1.0.0.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.1.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersion("1.1.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.2.0.0")]
+[assembly: System.Reflection.AssemblyInformationalVersion("1.2.0")]
 
 namespace SolidWorksGit
 {
@@ -203,8 +203,10 @@ namespace SolidWorksGit
             {
                 SaveResult result;
                 GitRepo repo = VersionSaver.SaveActive(sw, ui, withNote, out result);
-                if (repo == null || result == null || result.NoChange) return;
+                if (repo == null) return;
+                // Also without a new version: Save Version on an old version can make a new branch.
                 if (history != null && !history.IsDisposed) history.Reload();
+                if (result == null || result.NoChange) return;
                 if (Settings.Current.AutoPush && repo.HasRemote("origin")) StartPush(repo);
             }
             catch (Exception ex)
@@ -440,6 +442,12 @@ namespace SolidWorksGit
         {
             using (var f = new NoteForm(fileName))
                 return f.ShowDialog(Owner) == DialogResult.OK ? f.Note : null;
+        }
+
+        public string AskText(string title, string text, string initial, Func<string, string> check)
+        {
+            using (var f = new TextPrompt(title, text, initial, check))
+                return f.ShowDialog(Owner) == DialogResult.OK ? f.Value : null;
         }
     }
 

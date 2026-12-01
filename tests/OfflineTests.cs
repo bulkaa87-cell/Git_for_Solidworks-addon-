@@ -40,6 +40,11 @@ static class OfflineTests
         public void Error(string t) { Boxes.Add("error: " + t); }
         public void Status(string t) { Statuses.Add(t); }
         public string AskNote(string f) { return ""; }
+        public string AskText(string title, string text, string initial, Func<string, string> check)
+        {
+            Boxes.Add("text: " + title);
+            return initial;
+        }
     }
 
     sealed class FakeHost : IHistoryHost
@@ -64,6 +69,7 @@ static class OfflineTests
         TestGitLayer(work);
         TestHelpers();
         TestBranches(work);
+        TestVersionCopy(work);
         TestGraph();
         TestSettingsAndTheme(work);
         TestWindowWithoutPictures(work);
@@ -318,6 +324,57 @@ static class OfflineTests
         repo.SetRemoteUrl("origin", "");
         Check(!repo.HasRemote("origin"), "an empty server address removes the remote");
         Check(repo.HistorySize() > 0 && repo.CleanUp().Ok, "HistorySize and CleanUp");
+    }
+
+    /// <summary>Save Version on an old version: the add-in finds the project, the full hash and the file of the copy,
+    /// and suggests a free branch name.</summary>
+    static void TestVersionCopy(string work)
+    {
+        string dir = Path.Combine(work, "Копії версій (v2)");
+        Directory.CreateDirectory(Path.Combine(dir, "деталі"));
+        GitRepo repo = GitRepo.Init(dir);
+        string rel = "деталі/обшивка 1.SLDPRT";
+        File.WriteAllBytes(repo.Full(rel), RandomBytes(5000, 11));
+        SaveResult v1 = repo.SaveVersion(new List<string> { rel }, rel, null);
+        File.WriteAllBytes(repo.Full(rel), RandomBytes(5000, 12));
+        repo.SaveVersion(new List<string> { rel }, rel, null);
+
+        string full1 = repo.ResolveCommit(v1.Hash);
+        Check(full1 != null && full1.Length == 40 && full1.StartsWith(v1.Hash), "ResolveCommit gives the full hash of " + v1.Hash);
+        Check(repo.ResolveCommit("0000000") == null, "ResolveCommit: an unknown hash gives null");
+        string shortHash = full1.Substring(0, 7);
+
+        Check(VersionCopy.OriginalName("a/b/upper@" + shortHash + ".SLDPRT", shortHash) == "a/b/upper.SLDPRT", "OriginalName removes @hash");
+        Check(VersionCopy.OriginalName("upper.SLDPRT", shortHash) == null, "OriginalName: a name without @hash gives null");
+        Check(VersionCopy.OriginalName("@" + shortHash + ".SLDPRT", shortHash) == null, "OriginalName: a name with only @hash gives null");
+
+        // A copy as version 1.1.0 wrote it: without the source file. The project list of the settings has the project.
+        string folder = Path.Combine(Paths.Versions, Paths.RepoKey(repo.Root), shortHash);
+        string copyPath = Path.Combine(folder, "деталі", "обшивка 1@" + shortHash + ".SLDPRT");
+        Directory.CreateDirectory(Path.GetDirectoryName(copyPath));
+        File.WriteAllBytes(copyPath, repo.ReadBlob(repo.BlobOf(full1, rel)));
+        Check(VersionCopy.Identify(copyPath, new string[0]) == null, "Identify: a copy of an unknown project gives null");
+        VersionCopy c = VersionCopy.Identify(copyPath, new[] { Path.Combine(work, "missing"), dir });
+        Check(c != null && string.Equals(c.Root, repo.Root, StringComparison.OrdinalIgnoreCase) && c.Commit == full1 && c.Rel == rel,
+              "Identify with the project list: " + (c == null ? "null" : c.Root + " | " + c.Commit + " | " + c.Rel));
+
+        // Version 1.2.0 writes the source file next to the copies: the project list is not necessary.
+        VersionCopy.WriteSource(folder, repo.Root, full1);
+        c = VersionCopy.Identify(copyPath, null);
+        Check(c != null && c.Commit == full1 && c.Rel == rel && c.Short == shortHash, "Identify with the source file");
+        Check(VersionCopy.Identify(Path.Combine(work, "x@" + shortHash + ".SLDPRT"), null) == null, "Identify: a file outside the version cache gives null");
+        Check(VersionCopy.Identify(Path.Combine(folder, "деталі", "other@" + shortHash + ".SLDPRT"), null) == null,
+              "Identify: a file that is not in the version gives null");
+
+        // The suggested name of the new branch.
+        string s1 = repo.SuggestBranchName("Part 1 (copy)-" + shortHash);
+        Check(s1 == "Part-1-copy-" + shortHash, "SuggestBranchName: " + s1);
+        repo.CreateBranch(s1, full1);
+        string s2 = repo.SuggestBranchName("Part 1 (copy)-" + shortHash);
+        Check(s2 == s1 + "-2", "SuggestBranchName adds -2 to a name that exists: " + s2);
+        string s3 = repo.SuggestBranchName("обшивка верх");
+        Check(s3 == "обшивка-верх" && repo.CheckNewBranchName(s3) == null, "SuggestBranchName keeps Cyrillic letters: " + s3);
+        Check(repo.SuggestBranchName("???") == "branch", "SuggestBranchName: a text without letters gives 'branch'");
     }
 
     static void TestGraph()

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.2.0 (2026-12-01)
+
+- Save Version on an old version from Version History: the add-in asks for the name of a new branch. It makes the branch
+  from that version, switches to it, saves the changed part into the project folder and makes a version on the new branch.
+  If the copy has no changes, the add-in makes the branch and opens the file of the new branch.
+  For a changed old assembly or drawing, the message tells the steps.
+- The copies of old versions keep the project folder and the version ID in a `.source` file.
+
 ## 1.1.0 (2026-11-30)
 
 - Branches: make a branch from the current version or from any old version, switch, merge, rename, delete.

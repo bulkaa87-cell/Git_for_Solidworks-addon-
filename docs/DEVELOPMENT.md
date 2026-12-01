@@ -49,15 +49,15 @@ tests\InstallerTest.ps1 -Setup <exe> -Work <folder>
 
 The repository is https://github.com/bulkaa87-cell/Git_for_Solidworks-addon- (branch `main`). To make a release:
 
-1. Run `release.ps1`. It writes `dist\SolidWorksGit-Setup-1.1.0.exe`, `dist\GitForSolidWorks-1.1.0.zip` and `dist\SHA256SUMS.txt`.
+1. Run `release.ps1`. It writes `dist\SolidWorksGit-Setup-1.2.0.exe`, `dist\GitForSolidWorks-1.2.0.zip` and `dist\SHA256SUMS.txt`.
 2. Send the commits and the tag:
    ```
    git push origin main
-   git push origin v1.1.0
+   git push origin v1.2.0
    ```
 3. Make the release with the GitHub CLI (or on the Releases page):
    ```
-   gh release create v1.1.0 dist\SolidWorksGit-Setup-1.1.0.exe dist\GitForSolidWorks-1.1.0.zip dist\SHA256SUMS.txt --title "Git for SOLIDWORKS 1.1.0" --notes-file CHANGELOG.md
+   gh release create v1.2.0 dist\SolidWorksGit-Setup-1.2.0.exe dist\GitForSolidWorks-1.2.0.zip dist\SHA256SUMS.txt --title "Git for SOLIDWORKS 1.2.0" --notes-file CHANGELOG.md
    ```
 
 The CI workflow (`.github/workflows/build.yml`) builds and tests the parts without SOLIDWORKS on each push.
@@ -82,6 +82,8 @@ The installer is not signed. Windows SmartScreen can show a warning for a new un
   The journal `%APPDATA%\SOLIDWORKS\SOLIDWORKS 2025\swxJRNL.swj` has the stack; copy it before the next start.
 - An object from `GetDocuments()` can become invalid when SOLIDWORKS closes the document (for example a component with its
   assembly): a cast then fails with `0x80010114`. Read such objects in a `try` block.
+- SOLIDWORKS can open a file with "@" in the name (the copies `name@hash`), but Save As refuses such a name
+  (error 8, `swFileNameContainsAtSign`). Save Version on a copy thus saves it with the name of the project file.
 - The CommandManager shows the tool tip text below a button: the tool tip is the short name.
 - Dark gray icon lines disappear on the dark SOLIDWORKS theme. The icons use blue lines and orange nodes.
 - `git log --diff-merges=first-parent` with paths also lists merges that do not touch the paths. The history uses this option

@@ -104,11 +104,7 @@ namespace SolidWorksGit
                 return null;
             }
             if (Paths.IsInVersionCache(path))
-            {
-                ui.Info("This document is an old version from Version History. It is read-only.\n\n" +
-                        "To make it the current file, open Version History, right-click the version, and click Restore This Version.");
-                return null;
-            }
+                return VersionBrancher.SaveAsNewBranch(sw, doc, ui, withNote, out result);
 
             string name = Path.GetFileName(path);
             string dir = Path.GetDirectoryName(path);
@@ -194,6 +190,143 @@ namespace SolidWorksGit
         }
     }
 
+    /// <summary>Save Version on an old version from Version History. The copy is read-only, thus the add-in
+    /// offers a new branch from that version: it makes the branch, switches to it, saves the changed document
+    /// into the project folder and makes a version on the new branch.</summary>
+    public static class VersionBrancher
+    {
+        public static GitRepo SaveAsNewBranch(ISldWorks sw, ModelDoc2 doc, IUserUi ui, bool withNote, out SaveResult result)
+        {
+            result = null;
+            string path = doc.GetPathName();
+            string copyName = Path.GetFileName(path);
+            var known = Settings.Current.Projects.Select(p => p.Path).ToList();
+            if (!string.IsNullOrEmpty(Settings.Current.LastProject)) known.Add(Settings.Current.LastProject);
+            VersionCopy copy = VersionCopy.Identify(path, known);
+            if (copy == null)
+            {
+                ui.Info("This document is an old version from Version History. It is read-only.\n\n" +
+                        "The add-in cannot find the project of this version. To make it the current file, open Version History, " +
+                        "right-click the version, and click Restore This Version.");
+                return null;
+            }
+
+            var repo = new GitRepo(copy.Root);
+            string name = FileKinds.NameOf(copy.Rel);
+            bool changed = doc.GetSaveFlag();
+            if (changed && !FileKinds.IsPart(copy.Rel))
+            {
+                ui.Info(copyName + " is version " + copy.Short + " of " + name + " from Version History. It is read-only.\n\n" +
+                        "The add-in can keep the changes of an old part, but not of an old assembly or drawing. " +
+                        "Close this document without saving. Then open Version History, right-click the version, and click New Branch from This Version. " +
+                        "Then open " + name + " from the project folder and do the changes again.");
+                return null;
+            }
+            if (repo.MergeInProgress())
+            {
+                ui.Info("A merge is not finished in this project. Open Version History, then Branch > Continue Open Merge or Cancel Open Merge.");
+                return null;
+            }
+
+            string text = copyName + " is version " + copy.Short + " of " + name + " from Version History. It is read-only.\n\n" +
+                (changed
+                    ? "To keep your changes, the add-in makes a new branch from this version and switches to it. " +
+                      "Then it saves the document as " + name + " in the project folder and makes a version on the new branch."
+                    : "The add-in can make a new branch from this version and switch to it. Then it opens " + name + " from the project folder.") +
+                "\n\nName of the new branch:";
+            string suggestion = repo.SuggestBranchName(Path.GetFileNameWithoutExtension(name) + "-" + copy.Short);
+            string branch = ui.AskText("New Branch from an Old Version", text, suggestion, repo.CheckNewBranchName);
+            if (branch == null) return null;
+            branch = branch.Trim();
+            string note = null;
+            if (changed && withNote)
+            {
+                note = ui.AskNote(name);
+                if (note == null) return null;
+            }
+
+            // Git changes the files: close the documents of the project. The copy is not in the project, it stays open.
+            List<string> reopen;
+            if (!VersionOpener.CloseProjectDocuments(sw, repo, ui, out reopen)) return null;
+            string target = repo.Full(copy.Rel);
+            try
+            {
+                List<string> pending = repo.ChangedTrackedFiles();
+                if (pending.Count > 0)
+                {
+                    string current = repo.CurrentBranch() ?? "HEAD";
+                    string names = string.Join("\n", pending.Take(10)) + (pending.Count > 10 ? "\n..." : "");
+                    if (!ui.Ask("These files have changes that are not in a version:\n\n" + names + "\n\n" +
+                                "Save them as a version on branch '" + current + "' before you switch to branch '" + branch + "'?\n" +
+                                "If you click No, nothing changes."))
+                        return null;
+                    repo.SaveAllChanges("Save the changes before: make branch '" + branch + "'");
+                }
+                repo.CreateBranch(branch, copy.Commit);
+                try
+                {
+                    repo.SwitchBranch(branch);
+                }
+                catch (Exception)
+                {
+                    // For example, a file that git does not track is in the way. Remove the new branch again.
+                    repo.DeleteBranch(branch, true);
+                    throw;
+                }
+                // The file of the new branch opens last, so it is the active document.
+                reopen.RemoveAll(p => string.Equals(p, target, StringComparison.OrdinalIgnoreCase));
+                reopen.Add(target);
+
+                if (!changed)
+                {
+                    sw.CloseDoc(doc.GetTitle());
+                    ui.Status("Git: branch '" + branch + "' starts from version " + copy.Short + ". " + name + " is open from the project folder.");
+                    return repo;
+                }
+
+                // Git wrote the file of the version. Remove it, so that Save As does not ask to replace it.
+                // If Save As fails, git writes the file again.
+                try { if (File.Exists(target)) File.Delete(target); }
+                catch (Exception ex) { Paths.Log("Delete before Save As: " + ex.Message); }
+                int errors = 0, warnings = 0;
+                bool saved = doc.Extension.SaveAs3(target, (int)swSaveAsVersion_e.swSaveAsCurrentVersion,
+                    (int)swSaveAsOptions_e.swSaveAsOptions_Silent, null, null, ref errors, ref warnings);
+                if (!saved || !string.Equals(doc.GetPathName(), target, StringComparison.OrdinalIgnoreCase))
+                {
+                    if (!File.Exists(target)) repo.MustRun(new[] { "checkout", "--", copy.Rel });
+                    reopen.Remove(target);
+                    ui.Error("Branch '" + branch + "' is made from version " + copy.Short + ", but SOLIDWORKS cannot save " + copyName +
+                             " as " + target + " (error code " + errors + ").\n\n" +
+                             "Your changes are still in the open document. Save them with File > Save As into the project folder, then click Save Version.");
+                    return repo;
+                }
+                // SOLIDWORKS can keep the read-only state of the copy. Then the add-in opens the saved file again (see reopen).
+                if (doc.IsOpenedReadOnly()) sw.CloseDoc(doc.GetTitle());
+
+                var rels = new List<string> { copy.Rel };
+                if (Settings.Current.IncludeReferences)
+                {
+                    foreach (string d in SwDocs.Dependencies(sw, target, true, true))
+                    {
+                        string r = repo.Rel(d);
+                        if (r != null && File.Exists(d) && !rels.Contains(r, StringComparer.OrdinalIgnoreCase)) rels.Add(r);
+                    }
+                }
+                if (string.IsNullOrEmpty(note)) note = "new branch from version " + copy.Short;
+                result = repo.SaveVersion(rels, copy.Rel, note);
+                Settings.Current.Touch(repo.Root);
+                ui.Status(result.NoChange
+                    ? "Git: branch '" + branch + "' starts from version " + copy.Short + ". The file did not change."
+                    : "Git: branch '" + branch + "' starts from version " + copy.Short + ". Version " + result.Hash + " saved: " + result.Subject);
+                return repo;
+            }
+            finally
+            {
+                VersionOpener.ReopenDocuments(sw, reopen);
+            }
+        }
+    }
+
     public static class VersionOpener
     {
         /// <summary>The folder for the files of one commit in the version cache.</summary>
@@ -212,6 +345,8 @@ namespace SolidWorksGit
             string target = CopyPath(dir, rel, shortHash);
             bool withReferences = FileKinds.IsAssembly(rel) || FileKinds.IsDrawing(rel);
             string complete = Path.Combine(dir, ".complete");
+            // Save Version on a copy finds the project and the version with this file.
+            VersionCopy.WriteSource(dir, repo.Root, commit);
 
             if (!withReferences)
             {

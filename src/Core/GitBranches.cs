@@ -4,6 +4,8 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Text;
+using System.Text.RegularExpressions;
 
 namespace SolidWorksGit
 {
@@ -128,6 +130,29 @@ namespace SolidWorksGit
             if (Branches().Any(b => string.Equals(b.Name, name, StringComparison.OrdinalIgnoreCase)))
                 return "A branch with this name exists already.";
             return null;
+        }
+
+        /// <summary>A free branch name from a text: "Part 1 (copy)-a1b2c3d" gives "Part-1-copy-a1b2c3d".
+        /// If the name exists, it adds "-2", "-3" and so on.</summary>
+        public string SuggestBranchName(string text)
+        {
+            var sb = new StringBuilder();
+            foreach (char ch in text ?? "")
+                sb.Append(char.IsLetterOrDigit(ch) || ch == '_' || ch == '-' || ch == '.' ? ch : '-');
+            string name = Regex.Replace(sb.ToString(), "[-.]{2,}", "-").Trim('-', '.');
+            if (name.Length == 0) name = "branch";
+            string candidate = name;
+            for (int i = 2; i < 100 && CheckNewBranchName(candidate) != null; i++)
+                candidate = name + "-" + i;
+            return candidate;
+        }
+
+        /// <summary>The full hash of a version (a short hash, a branch or a tag), or null.</summary>
+        public string ResolveCommit(string rev)
+        {
+            if (string.IsNullOrEmpty(rev)) return null;
+            GitResult r = Git.Run(Root, "rev-parse", "-q", "--verify", rev + "^{commit}");
+            return r.Ok ? r.Out.Trim() : null;
         }
 
         public void CreateBranch(string name, string startHash)

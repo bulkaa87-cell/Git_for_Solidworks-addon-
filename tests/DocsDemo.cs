@@ -28,6 +28,7 @@ static class DocsDemo
         public void Error(string t) { Console.WriteLine("error: " + t); }
         public void Status(string t) { }
         public string AskNote(string f) { return ""; }
+        public string AskText(string title, string text, string initial, Func<string, string> check) { return initial; }
     }
 
     sealed class NoHost : IHistoryHost

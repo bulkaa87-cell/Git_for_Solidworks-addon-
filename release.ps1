@@ -8,7 +8,7 @@ Usage: release.ps1 [-SkipTests]
 param([switch]$SkipTests)
 $ErrorActionPreference = 'Stop'
 $here = $PSScriptRoot
-$version = '1.1.0'
+$version = '1.2.0'
 & (Join-Path $here 'build.ps1')
 if (-not $?) { throw 'build failed' }
 $build = Join-Path $here 'build'
@@ -27,7 +27,7 @@ $zip = Join-Path $dist "GitForSolidWorks-$version.zip"
 if (Test-Path $zip) { Remove-Item $zip -Force }
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 [IO.Compression.ZipFile]::CreateFromDirectory((Join-Path $build 'addin'), $zip)
-$sums = Get-ChildItem $dist -File | Where-Object { $_.Name -ne 'SHA256SUMS.txt' } | ForEach-Object {
+$sums = Get-ChildItem $dist -File | Where-Object { $_.Name -ne 'SHA256SUMS.txt' -and $_.Name -like "*-$version.*" } | ForEach-Object {
     (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant() + '  ' + $_.Name
 }
 Set-Content -Path (Join-Path $dist 'SHA256SUMS.txt') -Value $sums -Encoding ascii

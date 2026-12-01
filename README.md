@@ -15,6 +15,8 @@ with a picture of each file. A double-click opens any version of any file.
   Double-click a picture to open that version as a read-only copy. An old assembly opens with its old parts.
 - **Branches**: make a branch from any version, switch, merge, rename and delete.
   If two branches changed the same file, the merge window shows both pictures, and you select the version to keep.
+- **Change an old version**: open an old part from Version History, change it, and click Save Version.
+  The add-in asks for the name of a new branch. It makes the branch from that version and saves your changes there as a new version.
 - **Milestones**: give a version a name, for example "submitted".
 - **Projects**: one project = one folder with a version history. The history window keeps a list of your projects.
 - **Restore** an old version as the current file. The add-in first saves the current file as a version.
@@ -92,6 +94,12 @@ SOLIDWORKS cannot open two documents with the same file name at the same time. T
 `name@hash`, for example `upper@a1b2c3d.SLDPRT`, in `%LOCALAPPDATA%\SolidWorksGit\versions`. For an assembly or a drawing,
 the add-in copies all SOLIDWORKS files of that version and points the references of the copy to the copied files.
 You can delete the `versions` folder when SOLIDWORKS is closed.
+
+The copy is read-only. To continue from an old part, change the copy and click **Save Version**. The add-in asks for the name
+of a new branch. Then it makes the branch from that version, switches to it, saves the part into the project folder and makes
+a version on the new branch. If you did not change the copy, the add-in makes the branch and opens the part from the project folder.
+The add-in cannot keep the changes of an old assembly or drawing. For these, first use **New Branch from This Version**,
+then change the files in the project folder.
 
 ### A copy on a server
 
