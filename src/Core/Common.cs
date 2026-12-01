@@ -50,7 +50,7 @@ namespace SolidWorksGit
             if (string.IsNullOrEmpty(path)) return false;
             try
             {
-                // GetFullPath on both sides: it also makes short 8.3 names (ANONYM~1) long.
+                // GetFullPath on both sides: it also makes short 8.3 names (ABCDEF~1) long.
                 return Path.GetFullPath(path).StartsWith(VersionsFull + "\\", StringComparison.OrdinalIgnoreCase);
             }
             catch (Exception) { return false; }

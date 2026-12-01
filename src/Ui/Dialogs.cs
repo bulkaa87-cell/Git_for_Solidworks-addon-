@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Windows.Forms;
@@ -18,6 +19,11 @@ namespace SolidWorksGit
         /// Returns false if the user cancels. reopen gets the documents to open again after the change.</summary>
         bool BeforeFilesChange(GitRepo repo, IUserUi ui, out List<string> reopen);
         void AfterFilesChange(GitRepo repo, List<string> reopen);
+        /// <summary>The path of an open document with one of these file names (in any folder), or null.</summary>
+        string OpenDocumentNamed(IEnumerable<string> fileNames);
+        /// <summary>Makes and saves an assembly with the parts at the origin, fixed. The assembly stays open.
+        /// Returns null, or the reason of a failure.</summary>
+        string MakeAssembly(string assemblyPath, IList<string> partPaths);
     }
 
     static class Dpi
@@ -327,6 +333,7 @@ namespace SolidWorksGit
             side.Controls.Add(MakeButton("Merge into Current...", () => Run(() => { string b = SelectedName(); return b != null && BranchActions.Merge(this, repo, host, ui, b); })));
             side.Controls.Add(MakeButton("Rename...", () => Run(() => { string b = SelectedName(); return b != null && BranchActions.Rename(this, repo, ui, b); })));
             side.Controls.Add(MakeButton("Delete...", () => Run(() => { string b = SelectedName(); return b != null && BranchActions.Delete(this, repo, ui, b); })));
+            side.Controls.Add(MakeButton("Parts and Assembly...", () => Run(() => BranchActions.MakePartsAndAssembly(this, repo, host, ui, null))));
             var close = MakeButton("Close", Close);
             close.DialogResult = DialogResult.Cancel;
             side.Controls.Add(close);
@@ -458,6 +465,25 @@ namespace SolidWorksGit
                 else ui.Status("Git: branch '" + f.Value + "' is made.");
                 return true;
             }
+        }
+
+        /// <summary>One part file for each branch in a folder, and an assembly with these parts.
+        /// Returns false: the project does not change.</summary>
+        public static bool MakePartsAndAssembly(IWin32Window owner, GitRepo repo, IHistoryHost host, IUserUi ui, string preferredRel)
+        {
+            List<string> files = BranchExport.PartFiles(repo);
+            if (files.Count == 0)
+            {
+                ui.Info("The branches of this project have no SOLIDWORKS part.");
+                return false;
+            }
+            using (var f = new PartsAssemblyForm(repo, host, files, preferredRel))
+            {
+                if (f.ShowDialog(owner) != DialogResult.OK) return false;
+                ui.Status("Git: " + f.PartCount + (f.PartCount == 1 ? " part" : " parts") + " and the assembly " +
+                          Path.GetFileName(f.AssemblyPath) + " are in " + Path.GetDirectoryName(f.AssemblyPath) + ".");
+            }
+            return false;
         }
 
         /// <summary>Merges a branch into the current branch. fromServer = true: the branch is the server copy

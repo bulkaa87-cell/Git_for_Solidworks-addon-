@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.3.0 (2026-12-01)
+
+- Parts and Assembly from Branches: a new command in the Branches window and in the Branch menu of Version History.
+  The add-in writes the part file of each selected branch into a folder. Then it makes an assembly with these parts.
+  The file names are the branch names, with an optional prefix. The add-in fixes each part at the origin of the assembly.
+  Thus each part stays at the place it has in its own file. The project and its branches do not change.
+- Fix: SOLIDWORKS can open a document with a short 8.3 path (for example below `%TEMP%`). Then the add-in did not find the
+  open document. Restore could write an open file, and a switch could meet locked files. The add-in now compares the full paths.
+
 ## 1.2.0 (2026-12-01)
 
 - Save Version on an old version from Version History: the add-in asks for the name of a new branch. It makes the branch

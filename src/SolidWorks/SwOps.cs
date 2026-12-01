@@ -274,7 +274,7 @@ namespace SolidWorksGit
                     throw;
                 }
                 // The file of the new branch opens last, so it is the active document.
-                reopen.RemoveAll(p => string.Equals(p, target, StringComparison.OrdinalIgnoreCase));
+                reopen.RemoveAll(p => VersionOpener.SamePath(p, target));
                 reopen.Add(target);
 
                 if (!changed)
@@ -291,7 +291,7 @@ namespace SolidWorksGit
                 int errors = 0, warnings = 0;
                 bool saved = doc.Extension.SaveAs3(target, (int)swSaveAsVersion_e.swSaveAsCurrentVersion,
                     (int)swSaveAsOptions_e.swSaveAsOptions_Silent, null, null, ref errors, ref warnings);
-                if (!saved || !string.Equals(doc.GetPathName(), target, StringComparison.OrdinalIgnoreCase))
+                if (!saved || !VersionOpener.SamePath(doc.GetPathName(), target))
                 {
                     if (!File.Exists(target)) repo.MustRun(new[] { "checkout", "--", copy.Rel });
                     reopen.Remove(target);
@@ -436,18 +436,68 @@ namespace SolidWorksGit
             return doc;
         }
 
+        /// <summary>The full path with long names. SOLIDWORKS keeps a document path in the form that it gets, also with
+        /// short 8.3 names (ABCDEF~1). Thus the add-in compares full paths.</summary>
+        public static string FullPath(string path)
+        {
+            try { return Path.GetFullPath(path).TrimEnd('\\'); }
+            catch (Exception) { return path; }
+        }
+
+        public static bool SamePath(string a, string b)
+        {
+            if (string.IsNullOrEmpty(a) || string.IsNullOrEmpty(b)) return false;
+            return string.Equals(FullPath(a), FullPath(b), StringComparison.OrdinalIgnoreCase);
+        }
+
+        /// <summary>The document of a file if SOLIDWORKS has it in memory, else null.</summary>
+        public static ModelDoc2 OpenDocument(ISldWorks sw, string path)
+        {
+            var d = sw.GetOpenDocumentByName(path) as ModelDoc2;
+            if (d != null) return d;
+            foreach (object o in sw.GetDocuments() as object[] ?? new object[0])
+            {
+                try
+                {
+                    var m = o as ModelDoc2;
+                    if (m != null && SamePath(m.GetPathName(), path)) return m;
+                }
+                catch (Exception) { }   // a document object can become invalid (0x80010114)
+            }
+            return null;
+        }
+
+        /// <summary>The path of an open document with one of these file names (in any folder), or null.
+        /// SOLIDWORKS cannot open two documents with the same file name.</summary>
+        public static string OpenDocumentNamed(ISldWorks sw, IEnumerable<string> fileNames)
+        {
+            var names = new HashSet<string>(fileNames, StringComparer.OrdinalIgnoreCase);
+            foreach (object o in sw.GetDocuments() as object[] ?? new object[0])
+            {
+                try
+                {
+                    var m = o as ModelDoc2;
+                    string p = m != null ? m.GetPathName() : null;
+                    if (!string.IsNullOrEmpty(p) && names.Contains(Path.GetFileName(p))) return p;
+                }
+                catch (Exception) { }
+            }
+            return null;
+        }
+
         /// <summary>The documents in memory whose files are in the folder (also components without a window).</summary>
         public static List<ModelDoc2> DocumentsIn(ISldWorks sw, string root)
         {
             var list = new List<ModelDoc2>();
             var docs = sw.GetDocuments() as object[];
             if (docs == null) return list;
+            string rootFull = FullPath(root);
             foreach (object o in docs)
             {
                 var d = o as ModelDoc2;
                 if (d == null) continue;
                 string p = d.GetPathName();
-                if (!string.IsNullOrEmpty(p) && p.StartsWith(root + "\\", StringComparison.OrdinalIgnoreCase)) list.Add(d);
+                if (!string.IsNullOrEmpty(p) && FullPath(p).StartsWith(rootFull + "\\", StringComparison.OrdinalIgnoreCase)) list.Add(d);
             }
             return list;
         }
@@ -516,7 +566,52 @@ namespace SolidWorksGit
         /// <summary>Makes an old version the current file. First it saves the current file as a version.</summary>
         public static bool Restore(ISldWorks sw, GitRepo repo, IUserUi ui, CommitInfo commit, FileChange file)
         {
-            return VersionFiles.Restore(repo, ui, commit, file, p => sw != null && sw.GetOpenDocumentByName(p) != null);
+            return VersionFiles.Restore(repo, ui, commit, file, p => sw != null && OpenDocument(sw, p) != null);
+        }
+    }
+
+    /// <summary>Makes an assembly from part files: each part at the origin of the assembly, fixed.
+    /// The parts of the branches are versions of the same part, thus each part keeps the place it has in its own file.</summary>
+    public static class AssemblyMaker
+    {
+        /// <summary>Makes and saves the assembly. It stays open. Returns null, or the reason of a failure.</summary>
+        public static string Make(ISldWorks sw, string assemblyPath, IList<string> parts)
+        {
+            string tpl = sw.GetUserPreferenceStringValue((int)swUserPreferenceStringValue_e.swDefaultTemplateAssembly);
+            if (string.IsNullOrEmpty(tpl) || !File.Exists(tpl))
+                return "SOLIDWORKS has no default assembly template. Set it in Tools > Options > System Options > Default Templates.";
+            var m = sw.NewDocument(tpl, 0, 0, 0) as ModelDoc2;
+            if (m == null) return "SOLIDWORKS cannot make a new assembly from the template " + tpl + ".";
+            var asm = (AssemblyDoc)m;
+            var transforms = new List<double>();
+            foreach (string p in parts) transforms.AddRange(new double[] { 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0 });
+            // AddComponents3 also works in an assembly without a window (AddComponent5 does not).
+            var added = asm.AddComponents3(parts.ToArray(), transforms.ToArray(), parts.Select(p => "").ToArray()) as object[];
+            if (added == null || added.Length != parts.Count)
+            {
+                sw.CloseDoc(m.GetTitle());
+                return "SOLIDWORKS cannot add the parts to the new assembly.";
+            }
+            m.ClearSelection2(true);
+            foreach (object o in added)
+            {
+                var c = o as Component2;
+                if (c != null) c.Select4(true, null, false);
+            }
+            asm.FixComponent();
+            m.ClearSelection2(true);
+            m.EditRebuild3();
+            try
+            {
+                m.ShowNamedView2("*Isometric", (int)swStandardViews_e.swIsometricView);
+                m.ViewZoomtofit2();
+            }
+            catch (Exception) { }   // no window (the live test): no view
+            int errors = 0, warnings = 0;
+            if (!m.Extension.SaveAs3(assemblyPath, (int)swSaveAsVersion_e.swSaveAsCurrentVersion,
+                    (int)swSaveAsOptions_e.swSaveAsOptions_Silent, null, null, ref errors, ref warnings))
+                return "SOLIDWORKS cannot save the assembly as " + assemblyPath + " (error code " + errors + "). The new assembly stays open.";
+            return null;
         }
     }
 }

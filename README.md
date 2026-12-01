@@ -17,6 +17,7 @@ with a picture of each file. A double-click opens any version of any file.
   If two branches changed the same file, the merge window shows both pictures, and you select the version to keep.
 - **Change an old version**: open an old part from Version History, change it, and click Save Version.
   The add-in asks for the name of a new branch. It makes the branch from that version and saves your changes there as a new version.
+- **Parts and assembly from branches**: one part file for each branch in a folder, and an assembly with all these parts.
 - **Milestones**: give a version a name, for example "submitted".
 - **Projects**: one project = one folder with a version history. The history window keeps a list of your projects.
 - **Restore** an old version as the current file. The add-in first saves the current file as a version.
@@ -59,7 +60,7 @@ To remove the add-in, use **Windows Settings > Apps**, or run `Uninstall.exe` in
 | **Save Version** | Saves the active document and the files it uses, then makes one version of the files that changed. |
 | **Save Version with Note** | The same, but first it asks for a note. |
 | **Version History** | Opens the history window for the project of the active document. |
-| **Branches** | Opens the list of branches: Switch To, New Branch, Merge into Current, Rename, Delete. |
+| **Branches** | Opens the list of branches: Switch To, New Branch, Merge into Current, Rename, Delete, Parts and Assembly. |
 | **Git Settings** | The settings of the add-in and of the project. |
 
 The first **Save Version** in a folder asks one question: make a version history (a Git repository) in this folder?
@@ -85,6 +86,16 @@ the open documents of the project. It saves unsaved changes, closes the document
 If tracked files have changes that are not in a version, the add-in asks to save them as a version on the current branch first.
 
 Git cannot combine two versions of a CAD file. If both branches changed the same file, you select the version to keep for each file.
+
+### Parts and assembly from branches
+
+Some projects keep a different part on each branch in the same file, for example the upper shell and the lower shell in
+`Part1.SLDPRT`. An assembly cannot use them directly, because the project folder has only one branch at a time.
+
+Use **Branches > Parts and Assembly**. The Branch menu of Version History also has this command. It writes the file of each
+selected branch into a folder outside the project. The file name is the branch name, with an optional prefix.
+Then the add-in makes an assembly with these parts and opens it. The add-in fixes each part at the origin of the assembly.
+Thus each part stays at the place it has in its own file. The project and its branches do not change.
 
 ![The branches window](docs/images/branches-dark.png)
 

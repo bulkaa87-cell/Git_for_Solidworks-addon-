@@ -14,8 +14,8 @@ using SolidWorks.Interop.swpublished;
 [assembly: System.Reflection.AssemblyTitle("Git for SOLIDWORKS")]
 [assembly: System.Reflection.AssemblyProduct("Git for SOLIDWORKS")]
 [assembly: System.Reflection.AssemblyVersion("1.0.0.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.2.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersion("1.2.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.3.0.0")]
+[assembly: System.Reflection.AssemblyInformationalVersion("1.3.0")]
 
 namespace SolidWorksGit
 {
@@ -481,6 +481,16 @@ namespace SolidWorksGit
         public void AfterFilesChange(GitRepo repo, List<string> reopen)
         {
             VersionOpener.ReopenDocuments(sw, reopen);
+        }
+
+        public string OpenDocumentNamed(IEnumerable<string> fileNames)
+        {
+            return VersionOpener.OpenDocumentNamed(sw, fileNames);
+        }
+
+        public string MakeAssembly(string assemblyPath, IList<string> partPaths)
+        {
+            return AssemblyMaker.Make(sw, assemblyPath, partPaths);
         }
     }
 }

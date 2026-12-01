@@ -255,7 +255,7 @@ static class LiveTest
               "Save Version on the old version makes branch '" + newBranch + "' with a version: " + string.Join(" | ", ui.Boxes));
         CommitInfo s3c = repo.Log(null, 1)[0];
         Check(s3c.Parents.Length == 1 && s3c.Parents[0] == sv1, "the new version comes directly after version 1");
-        var nowDoc = sw.GetOpenDocumentByName(srcPath) as ModelDoc2;
+        var nowDoc = VersionOpener.OpenDocument(sw, srcPath);
         Check(nowDoc != null && !nowDoc.IsOpenedReadOnly() && Math.Abs(PartThickness(nowDoc) - 0.040) < 1e-7,
               "the open document is now the project file, not read-only, 40 mm: " + (nowDoc == null ? "not open" : nowDoc.GetPathName()));
         Check(ReadShared(srcPath).SequenceEqual(repo.ReadBlob(repo.BlobOf("HEAD", srcName + ".SLDPRT"))), "the file in the folder is the new version");
@@ -264,6 +264,22 @@ static class LiveTest
         CloseTestDocs();
         ModelDoc2 sm = VersionOpener.OpenFile(sw, srcPath, false);
         Check(backToMain && Math.Abs(PartThickness(sm) - 0.020) < 1e-7, "branch '" + mainBranch + "' keeps version 2 (20 mm): " + PartThickness(sm) * 1000);
+        CloseTestDocs();
+
+        // 12. Parts and Assembly from Branches: one part file for each branch, and an assembly with the parts, fixed.
+        string exportDir = Path.Combine(work, "export " + stamp);
+        List<BranchPart> exportPlan = BranchExport.PlanNames(new[] { mainBranch, newBranch }, "T_", ".SLDPRT");
+        string assemblyOut;
+        string why = PartsAssembly.Make(repo, host, srcName + ".SLDPRT", exportPlan, "T_assembly-" + stamp + ".SLDASM", exportDir, q => true, null, out assemblyOut);
+        Check(why == null && File.Exists(assemblyOut), "Parts and Assembly saves the assembly: " + (why ?? assemblyOut));
+        Check(exportPlan.All(ep => File.Exists(Path.Combine(exportDir, ep.FileName))), "one part file for each branch: " + string.Join(", ", exportPlan.Select(ep => ep.FileName)));
+        ModelDoc2 asmDoc = why == null ? VersionOpener.OpenDocument(sw, assemblyOut) : null;
+        Component2[] comps = asmDoc == null ? new Component2[0] : ((object[])((AssemblyDoc)asmDoc).GetComponents(true)).Cast<Component2>().ToArray();
+        Check(comps.Length == 2 && comps.All(cc => cc.IsFixed()), "the assembly has the 2 parts, fixed: " + string.Join(", ", comps.Select(cc => cc.Name2 + (cc.IsFixed() ? " fixed" : " free"))));
+        double[] thick = comps.Select(cc => Thickness(cc)).OrderBy(t => t).ToArray();
+        Check(thick.Length == 2 && Math.Abs(thick[0] - 0.020) < 1e-7 && Math.Abs(thick[1] - 0.040) < 1e-7,
+              "the parts of the 2 branches: 20 mm and 40 mm: " + string.Join(", ", thick.Select(t => t * 1000)));
+        Check(repo.CurrentBranch() == mainBranch && repo.ChangedTrackedFiles().Count == 0, "Parts and Assembly does not change the project");
         CloseTestDocs();
     }
 
@@ -414,8 +430,9 @@ static class LiveTest
             foreach (object o in docs)
             {
                 // The test documents and the copies of old versions (the version folder is below the work folder).
+                // Full paths on both sides: SOLIDWORKS keeps a path as it was given (also with 8.3 names).
                 string path = PathOf(o);
-                if (path == null || !path.StartsWith(work, StringComparison.OrdinalIgnoreCase)) continue;
+                if (path == null || !VersionOpener.FullPath(path).StartsWith(VersionOpener.FullPath(work), StringComparison.OrdinalIgnoreCase)) continue;
                 try
                 {
                     var d = (ModelDoc2)o;

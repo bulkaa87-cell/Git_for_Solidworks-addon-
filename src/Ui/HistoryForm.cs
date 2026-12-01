@@ -207,6 +207,8 @@ namespace SolidWorksGit
             branchMenu.DropDownItems.Add(delete);
             branchMenu.DropDownItems.Add(new ToolStripSeparator());
             branchMenu.DropDownItems.Add("Manage Branches...", null, (s, e) => ManageBranches());
+            branchMenu.DropDownItems.Add("Parts and Assembly from Branches...", null, (s, e) => Run(() =>
+                BranchActions.MakePartsAndAssembly(this, repo, host, ui, docScope != null ? docScope.FirstOrDefault(FileKinds.IsPart) : null)));
             if (repo.MergeInProgress())
             {
                 branchMenu.DropDownItems.Add(new ToolStripSeparator());

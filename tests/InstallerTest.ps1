@@ -1,7 +1,7 @@
 <#
 Tests the installer without administrator rights (test mode). The registry keys go below
 HKCU\Software\SolidWorksGitSetupTest, so the real registration of the add-in stays as it is.
-Usage: InstallerTest.ps1 -Setup build\SolidWorksGit-Setup-1.2.0.exe -Work <folder>
+Usage: InstallerTest.ps1 -Setup build\SolidWorksGit-Setup-1.3.0.exe -Work <folder>
 #>
 param([Parameter(Mandatory)][string]$Setup, [Parameter(Mandatory)][string]$Work)
 $ErrorActionPreference = 'Stop'

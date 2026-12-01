@@ -38,6 +38,8 @@ static class DocsDemo
         public bool RestoreVersion(GitRepo r, CommitInfo c, FileChange f, IUserUi ui) { return false; }
         public bool BeforeFilesChange(GitRepo r, IUserUi ui, out List<string> reopen) { reopen = null; return true; }
         public void AfterFilesChange(GitRepo r, List<string> reopen) { }
+        public string OpenDocumentNamed(IEnumerable<string> names) { return null; }
+        public string MakeAssembly(string assemblyPath, IList<string> parts) { return "The demo makes no assembly."; }
     }
 
     [STAThread]

@@ -55,6 +55,17 @@ static class OfflineTests
         public bool RestoreVersion(GitRepo repo, CommitInfo c, FileChange f, IUserUi ui) { Calls.Add("restore " + c.Short + " " + f.Path); return false; }
         public bool BeforeFilesChange(GitRepo repo, IUserUi ui, out List<string> reopen) { Calls.Add("before"); reopen = new List<string> { "doc" }; return true; }
         public void AfterFilesChange(GitRepo repo, List<string> reopen) { Calls.Add("after " + (reopen == null ? 0 : reopen.Count)); }
+        /// <summary>A file name that SOLIDWORKS "has open" in another folder.</summary>
+        public string OpenName;
+        public string OpenDocumentNamed(IEnumerable<string> names)
+        {
+            return OpenName != null && names.Contains(OpenName, StringComparer.OrdinalIgnoreCase) ? @"D:\other\" + OpenName : null;
+        }
+        public string MakeAssembly(string assemblyPath, IList<string> parts)
+        {
+            Calls.Add("assembly " + Path.GetFileName(assemblyPath) + " " + parts.Count);
+            return null;
+        }
     }
 
     [STAThread]
@@ -70,6 +81,7 @@ static class OfflineTests
         TestHelpers();
         TestBranches(work);
         TestVersionCopy(work);
+        TestPartsAssembly(work);
         TestGraph();
         TestSettingsAndTheme(work);
         TestWindowWithoutPictures(work);
@@ -375,6 +387,67 @@ static class OfflineTests
         string s3 = repo.SuggestBranchName("обшивка верх");
         Check(s3 == "обшивка-верх" && repo.CheckNewBranchName(s3) == null, "SuggestBranchName keeps Cyrillic letters: " + s3);
         Check(repo.SuggestBranchName("???") == "branch", "SuggestBranchName: a text without letters gives 'branch'");
+    }
+
+    /// <summary>Parts and Assembly from Branches: one part file for each branch, the assembly through the host.</summary>
+    static void TestPartsAssembly(string work)
+    {
+        string dir = Path.Combine(work, "Крило гілки");
+        Directory.CreateDirectory(dir);
+        GitRepo repo = GitRepo.Init(dir);
+        string rel = "Part1.SLDPRT";
+        byte[] a = RandomBytes(4000, 21), b = RandomBytes(4000, 22), c = RandomBytes(4000, 23);
+        File.WriteAllBytes(repo.Full(rel), a);
+        repo.SaveVersion(new List<string> { rel }, rel, null);
+        string main = repo.CurrentBranch();
+        repo.CreateBranch("Upper_shell", null);
+        repo.CreateBranch("feature/lower@2", null);
+        repo.SwitchBranch("Upper_shell");
+        File.WriteAllBytes(repo.Full(rel), b);
+        repo.SaveVersion(new List<string> { rel }, rel, null);
+        repo.SwitchBranch("feature/lower@2");
+        File.WriteAllBytes(repo.Full(rel), c);
+        repo.SaveVersion(new List<string> { rel }, rel, null);
+        repo.SwitchBranch(main);
+        File.WriteAllBytes(repo.Full("rib.SLDPRT"), RandomBytes(3000, 24));
+        repo.SaveVersion(new List<string> { "rib.SLDPRT" }, "rib.SLDPRT", null);
+
+        List<string> files = BranchExport.PartFiles(repo);
+        Check(files.Count == 2 && files[0] == rel, "PartFiles: the part of all branches comes first: " + string.Join(", ", files));
+        List<string> with = BranchExport.BranchesWith(repo, rel);
+        Check(with.Count == 3 && with[0] == main, "BranchesWith: 3 branches have " + rel + ", the current branch first: " + string.Join(", ", with));
+        Check(BranchExport.BranchesWith(repo, "rib.SLDPRT").Count == 1, "BranchesWith: only one branch has rib.SLDPRT");
+        Check(BranchExport.SafeFileName("feature/lower@2") == "feature_lower_2", "SafeFileName replaces / and @: " + BranchExport.SafeFileName("feature/lower@2"));
+        Check(BranchExport.AssemblyFileName("W_", "") == "W_assembly.SLDASM" && BranchExport.AssemblyFileName("", "wing.sldasm") == "wing.SLDASM",
+              "AssemblyFileName: " + BranchExport.AssemblyFileName("W_", "") + ", " + BranchExport.AssemblyFileName("", "wing.sldasm"));
+        List<BranchPart> plan = BranchExport.PlanNames(new[] { main, "Upper_shell", "feature/lower@2", "feature_lower_2" }, "W_", ".SLDPRT");
+        Check(plan[1].FileName == "W_Upper_shell.SLDPRT" && plan[2].FileName == "W_feature_lower_2.SLDPRT" && plan[3].FileName == "W_feature_lower_2_2.SLDPRT",
+              "PlanNames: prefix, safe and unique names: " + string.Join(", ", plan.Select(p => p.FileName)));
+
+        var host = new FakeHost();
+        string folder = Path.Combine(work, "Крило гілки - assembly");
+        Check(PartsAssembly.DefaultFolder(repo).EndsWith("\\Крило гілки - assembly"), "DefaultFolder is next to the project: " + PartsAssembly.DefaultFolder(repo));
+        List<BranchPart> three = plan.Take(3).ToList();
+        string asmPath;
+        string why = PartsAssembly.Make(repo, host, rel, three, "W_assembly.SLDASM", folder, q => true, null, out asmPath);
+        Check(why == null && asmPath == Path.Combine(Path.GetFullPath(folder), "W_assembly.SLDASM"), "Make: no error: " + why);
+        Check(File.ReadAllBytes(Path.Combine(folder, three[0].FileName)).SequenceEqual(a) &&
+              File.ReadAllBytes(Path.Combine(folder, three[1].FileName)).SequenceEqual(b) &&
+              File.ReadAllBytes(Path.Combine(folder, three[2].FileName)).SequenceEqual(c), "Make writes the part file of each branch");
+        Check(host.Calls.Contains("assembly W_assembly.SLDASM 3"), "Make asks SOLIDWORKS for the assembly of 3 parts: " + string.Join(" | ", host.Calls));
+        Check(repo.CurrentBranch() == main && repo.ChangedTrackedFiles().Count == 0, "Make does not change the project");
+
+        bool asked = false;
+        why = PartsAssembly.Make(repo, host, rel, three, "W_assembly.SLDASM", folder, q => { asked = true; return false; }, null, out asmPath);
+        Check(asked && why == "", "Make asks before it replaces files, and No cancels");
+        host.OpenName = "W_Upper_shell.SLDPRT";
+        why = PartsAssembly.Make(repo, host, rel, three, "W_assembly.SLDASM", folder, q => true, null, out asmPath);
+        Check(why != null && why.Contains("same name"), "Make stops if SOLIDWORKS has a document with the same name open");
+        host.OpenName = null;
+        why = PartsAssembly.Make(repo, host, rel, three, "W_assembly.SLDASM", Path.Combine(dir, "out"), q => true, null, out asmPath);
+        Check(why != null && why.Contains("outside the project"), "Make refuses a folder in the project");
+        why = PartsAssembly.Make(repo, host, rel, new List<BranchPart>(), "W_assembly.SLDASM", folder, q => true, null, out asmPath);
+        Check(why == "Select one or more branches.", "Make without branches gives a message");
     }
 
     static void TestGraph()

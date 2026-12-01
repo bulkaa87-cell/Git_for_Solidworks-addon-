@@ -4,9 +4,9 @@
 
 | Folder | Content | Needs SOLIDWORKS |
 |---|---|---|
-| `src/Core` | Git layer (`Git.cs`, `GitBranches.cs`), the tree layout (`Graph.cs`), settings and projects (`Settings.cs`), pictures (`Thumbnails.cs`), restore (`VersionFiles.cs`) | no |
-| `src/Ui` | The history window (`HistoryForm.cs`, `Timeline.cs`), dialogs, the settings window, the theme | no |
-| `src/SolidWorks` | The add-in (`Addin.cs`: tab, menu, commands) and the SOLIDWORKS work (`SwOps.cs`: save, open old versions, close and open documents) | yes |
+| `src/Core` | Git layer (`Git.cs`, `GitBranches.cs`), the tree layout (`Graph.cs`), settings and projects (`Settings.cs`), pictures (`Thumbnails.cs`), restore (`VersionFiles.cs`), copies of old versions (`VersionCopy.cs`), part files of branches (`BranchExport.cs`) | no |
+| `src/Ui` | The history window (`HistoryForm.cs`, `Timeline.cs`), dialogs, Parts and Assembly (`PartsAssembly.cs`), the settings window, the theme | no |
+| `src/SolidWorks` | The add-in (`Addin.cs`: tab, menu, commands) and the SOLIDWORKS work (`SwOps.cs`: save, open old versions, a new branch from an old version, close and open documents, the assembly of the branch parts) | yes |
 | `installer` | `Setup.cs` (one exe with the add-in files as a zip resource) and its manifest | no |
 | `tools` | `MakeIcons.cs` (draws the button icons and the setup icon), `dev-register.ps1` | no |
 | `tests` | `OfflineTests.cs`, `LiveTest.cs`, `InstallerTest.ps1` | LiveTest only |
@@ -31,7 +31,8 @@ build.ps1 -SolidWorksApi <dir>  # the folder with SolidWorks.Interop.sldworks.dl
 
 ```
 build\tests\OfflineTests.exe <work folder>     # Git layer, branches, merges, graph, settings, theme, window screenshots
-build\tests\LiveTest.exe <work folder>         # with a running SOLIDWORKS: save, no change, old assembly, restore
+build\tests\LiveTest.exe <work folder>         # with a running SOLIDWORKS: save, no change, old assembly, restore, branches,
+                                               # a new branch from an old version, parts and assembly from branches
 tests\InstallerTest.ps1 -Setup <exe> -Work <folder>
 ```
 
@@ -49,15 +50,15 @@ tests\InstallerTest.ps1 -Setup <exe> -Work <folder>
 
 The repository is https://github.com/bulkaa87-cell/Git_for_Solidworks-addon- (branch `main`). To make a release:
 
-1. Run `release.ps1`. It writes `dist\SolidWorksGit-Setup-1.2.0.exe`, `dist\GitForSolidWorks-1.2.0.zip` and `dist\SHA256SUMS.txt`.
+1. Run `release.ps1`. It writes `dist\SolidWorksGit-Setup-1.3.0.exe`, `dist\GitForSolidWorks-1.3.0.zip` and `dist\SHA256SUMS.txt`.
 2. Send the commits and the tag:
    ```
    git push origin main
-   git push origin v1.2.0
+   git push origin v1.3.0
    ```
 3. Make the release with the GitHub CLI (or on the Releases page):
    ```
-   gh release create v1.2.0 dist\SolidWorksGit-Setup-1.2.0.exe dist\GitForSolidWorks-1.2.0.zip dist\SHA256SUMS.txt --title "Git for SOLIDWORKS 1.2.0" --notes-file CHANGELOG.md
+   gh release create v1.3.0 dist\SolidWorksGit-Setup-1.3.0.exe dist\GitForSolidWorks-1.3.0.zip dist\SHA256SUMS.txt --title "Git for SOLIDWORKS 1.3.0" --notes-file CHANGELOG.md
    ```
 
 The CI workflow (`.github/workflows/build.yml`) builds and tests the parts without SOLIDWORKS on each push.
@@ -82,6 +83,9 @@ The installer is not signed. Windows SmartScreen can show a warning for a new un
   The journal `%APPDATA%\SOLIDWORKS\SOLIDWORKS 2025\swxJRNL.swj` has the stack; copy it before the next start.
 - An object from `GetDocuments()` can become invalid when SOLIDWORKS closes the document (for example a component with its
   assembly): a cast then fails with `0x80010114`. Read such objects in a `try` block.
+- SOLIDWORKS keeps a document path in the form that it gets, also with short 8.3 names (`C:\Users\ABCDEF~1\...`, for example
+  from `%TEMP%`). Then `GetOpenDocumentByName` with the long path gives null. The add-in compares the full paths
+  (`VersionOpener.OpenDocument`, `DocumentsIn`). To test it, give `LiveTest` a work folder with a short 8.3 name one time.
 - SOLIDWORKS can open a file with "@" in the name (the copies `name@hash`), but Save As refuses such a name
   (error 8, `swFileNameContainsAtSign`). Save Version on a copy thus saves it with the name of the project file.
 - The CommandManager shows the tool tip text below a button: the tool tip is the short name.
