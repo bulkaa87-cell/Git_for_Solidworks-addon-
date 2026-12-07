@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.4.4 (2026-12-07)
+
+- Parts and Assembly from Branches: a branch can get a new version of the part (Save Version, merge, Get from the Server).
+  Then the add-in writes the new part into the folder of the assembly. If SOLIDWORKS has the part open, it loads the new part,
+  and the open assembly shows it. A part with unsaved changes in SOLIDWORKS stays as it is, and a message tells you the file.
+- The add-in links an assembly folder from an older version one time. The folder must be the default folder,
+  and the file names must be the branch names.
+
+## 1.4.3 (2026-12-07)
+
+- Version History: each version has the color of its line in the tree. A dotted line goes from the node to the version,
+  a bar marks the version and its pictures, and each picture has a strip in that color. A branch label has the color of its line.
+  A version without a branch label shows the name of the branch of its line.
+
 ## 1.4.2 (2026-12-07)
 
 - Version History: a double-click on the newest version of a branch opens the file of the branch, not a read-only copy.

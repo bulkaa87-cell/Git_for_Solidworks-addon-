@@ -599,6 +599,9 @@ namespace SolidWorksGit
                 ProjectEntry pe = s.Find(repo.Root);
                 Text = "Version History - " + (pe != null ? pe.Name : Path.GetFileName(repo.Root)) + (DocMode && docName != null ? " - " + docName : "");
                 BuildRows(false);
+                // A branch can have a new version now (merge, delete, get from the server).
+                try { host.UpdateBranchParts(repo, ui); }
+                catch (Exception ex) { Paths.Log("Update branch parts: " + ex); }
             }
             catch (Exception ex)
             {

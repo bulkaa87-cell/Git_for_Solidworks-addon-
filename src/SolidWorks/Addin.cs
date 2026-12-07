@@ -14,8 +14,8 @@ using SolidWorks.Interop.swpublished;
 [assembly: System.Reflection.AssemblyTitle("Git for SOLIDWORKS")]
 [assembly: System.Reflection.AssemblyProduct("Git for SOLIDWORKS")]
 [assembly: System.Reflection.AssemblyVersion("1.0.0.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.4.2.0")]
-[assembly: System.Reflection.AssemblyInformationalVersion("1.4.2")]
+[assembly: System.Reflection.AssemblyFileVersion("1.4.4.0")]
+[assembly: System.Reflection.AssemblyInformationalVersion("1.4.4")]
 
 namespace SolidWorksGit
 {
@@ -235,6 +235,7 @@ namespace SolidWorksGit
                 SaveResult result;
                 GitRepo repo = VersionSaver.SaveActive(sw, ui, withNote, out result);
                 if (repo == null) return;
+                AssemblySync.Run(sw, repo, ui);
                 // Also without a new version: Save Version on an old version can make a new branch.
                 if (history != null && !history.IsDisposed) history.Reload();
                 if (result == null || result.NoChange) return;
@@ -524,6 +525,11 @@ namespace SolidWorksGit
         public string MakeAssembly(string assemblyPath, IList<string> partPaths)
         {
             return AssemblyMaker.Make(sw, assemblyPath, partPaths);
+        }
+
+        public void UpdateBranchParts(GitRepo repo, IUserUi ui)
+        {
+            AssemblySync.Run(sw, repo, ui);
         }
     }
 }

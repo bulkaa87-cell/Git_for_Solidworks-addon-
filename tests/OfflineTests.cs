@@ -61,6 +61,7 @@ static class OfflineTests
         {
             return OpenName != null && names.Contains(OpenName, StringComparer.OrdinalIgnoreCase) ? @"D:\other\" + OpenName : null;
         }
+        public void UpdateBranchParts(GitRepo r, IUserUi ui) { }
         public string MakeAssembly(string assemblyPath, IList<string> parts)
         {
             Calls.Add("assembly " + Path.GetFileName(assemblyPath) + " " + parts.Count);
@@ -450,6 +451,48 @@ static class OfflineTests
         Check(why != null && why.Contains("outside the project"), "Make refuses a folder in the project");
         why = PartsAssembly.Make(repo, host, rel, new List<BranchPart>(), "W_assembly.SLDASM", folder, q => true, null, out asmPath);
         Check(why == "Select one or more branches.", "Make without branches gives a message");
+
+        // Links: a new version of a branch updates its part file in the folder of the assembly.
+        Check(AssemblyLinks.Read(repo).Count == 3 && AssemblyLinks.Stale(repo).Count == 0, "Make records 3 links, none is stale");
+        repo.SwitchBranch("Upper_shell");
+        byte[] b2 = RandomBytes(4000, 25);
+        File.WriteAllBytes(repo.Full(rel), b2);
+        repo.SaveVersion(new List<string> { rel }, rel, null);
+        List<AssemblyLink> stale = AssemblyLinks.Stale(repo);
+        Check(stale.Count == 1 && stale[0].Branch == "Upper_shell", "A new version of Upper_shell makes its link stale: " + stale.Count);
+        Check(!AssemblyLinks.Update(repo, stale[0], (p, bytes) => false) && AssemblyLinks.Stale(repo).Count == 1,
+              "A refused write keeps the link stale");
+        Check(AssemblyLinks.Update(repo, stale[0], AssemblyLinks.WriteFile) &&
+              File.ReadAllBytes(Path.Combine(folder, three[1].FileName)).SequenceEqual(b2) &&
+              File.ReadAllBytes(Path.Combine(folder, three[0].FileName)).SequenceEqual(a) &&
+              AssemblyLinks.Stale(repo).Count == 0, "Update writes the new part of Upper_shell only, and the link is current");
+        repo.SwitchBranch(main);
+        repo.RenameBranch("Upper_shell", "Upper_skin");
+        Check(AssemblyLinks.Read(repo).Count(l => l.Branch == "Upper_skin") == 1, "A renamed branch keeps its link");
+        File.Delete(Path.Combine(folder, three[2].FileName));
+        Check(AssemblyLinks.Stale(repo).Count == 0 && AssemblyLinks.Read(repo).Count == 2, "The link of a deleted part file goes away");
+        repo.RenameBranch("Upper_skin", "Upper_shell");
+
+        // An assembly folder of an older version: the add-in links it one time.
+        string old = PartsAssembly.DefaultFolder(repo);
+        if (Directory.Exists(old)) Directory.Delete(old, true);
+        Directory.CreateDirectory(old);
+        File.WriteAllBytes(Path.Combine(old, main + ".SLDPRT"), a);                 // the newest version of main
+        File.WriteAllBytes(Path.Combine(old, "Upper_shell.SLDPRT"), b);             // an old version of Upper_shell
+        File.WriteAllBytes(Path.Combine(old, "feature_lower_2.SLDPRT"), RandomBytes(4000, 26));   // bytes that the project does not have
+        File.Delete(Path.Combine(repo.Root, ".git", "solidworks-git-assemblies.txt"));
+        Check(AssemblyLinks.FileBlob(Path.Combine(old, main + ".SLDPRT")) == repo.BlobOf(main, rel), "FileBlob gives the git blob ID");
+        stale = AssemblyLinks.Stale(repo);
+        Check(AssemblyLinks.Read(repo).Count == 3 && stale.Count == 2 && !stale.Any(l => l.Branch == main),
+              "Adopt links the 3 files of the old folder, 2 are stale: " + string.Join(", ", stale.Select(l => l.Branch)));
+        foreach (AssemblyLink l in stale) AssemblyLinks.Update(repo, l, AssemblyLinks.WriteFile);
+        Check(File.ReadAllBytes(Path.Combine(old, "Upper_shell.SLDPRT")).SequenceEqual(b2) &&
+              File.ReadAllBytes(Path.Combine(old, "feature_lower_2.SLDPRT")).SequenceEqual(c) && AssemblyLinks.Stale(repo).Count == 0,
+              "Update writes the newest versions into the old folder");
+        File.Delete(Path.Combine(old, "Upper_shell.SLDPRT"));
+        AssemblyLinks.Stale(repo);
+        File.WriteAllBytes(Path.Combine(old, "Upper_shell.SLDPRT"), b);
+        Check(AssemblyLinks.Stale(repo).Count == 0, "Adopt runs one time only");
     }
 
     static string Show(GitRepo repo, string rev, string format)

@@ -614,4 +614,81 @@ namespace SolidWorksGit
             return null;
         }
     }
+
+    /// <summary>After a branch gets a new version: writes the new part into the folders of the assemblies from branches.
+    /// A part file that SOLIDWORKS has open gets the new version, and SOLIDWORKS loads it again.</summary>
+    public static class AssemblySync
+    {
+        // The warning comes one time for each part file and version.
+        static readonly HashSet<string> warned = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        public static void Run(ISldWorks sw, GitRepo repo, IUserUi ui)
+        {
+            List<AssemblyLink> stale;
+            try { stale = AssemblyLinks.Stale(repo); }
+            catch (Exception ex)
+            {
+                Paths.Log("Assembly links: " + ex.Message);
+                return;
+            }
+            if (stale.Count == 0) return;
+            var updated = new List<string>();
+            var kept = new List<string>();
+            var folders = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (AssemblyLink l in stale)
+            {
+                string name = Path.GetFileName(l.Path);
+                try
+                {
+                    if (AssemblyLinks.Update(repo, l, (path, bytes) => WritePart(sw, path, bytes)))
+                    {
+                        updated.Add(name);
+                        folders.Add(Path.GetDirectoryName(l.Path));
+                    }
+                    else if (warned.Add(l.Path + "|" + l.Blob)) kept.Add(l.Path);
+                }
+                catch (Exception ex)
+                {
+                    Paths.Log("Update " + l.Path + ": " + ex);
+                    if (warned.Add(l.Path + "|" + l.Blob)) kept.Add(l.Path);
+                }
+            }
+            // The open assemblies of these folders show the new parts.
+            foreach (string folder in folders)
+            {
+                foreach (ModelDoc2 d in VersionOpener.DocumentsIn(sw, folder))
+                {
+                    try { if (d.GetType() == (int)swDocumentTypes_e.swDocASSEMBLY) d.ForceRebuild3(false); }
+                    catch (Exception ex) { Paths.Log("Rebuild: " + ex.Message); }
+                }
+            }
+            if (updated.Count > 0)
+                ui.Status("Git: the assembly from branches has the new version of " + string.Join(", ", updated) + ".");
+            if (kept.Count > 0)
+                ui.Warn("The branches have new versions of these parts, but the add-in did not write them into the folder of the assembly:\n\n" +
+                        string.Join("\n", kept.Take(8)) + (kept.Count > 8 ? "\n..." : "") + "\n\n" +
+                        "SOLIDWORKS has unsaved changes in the part, or the file is locked. " +
+                        "Close the part without saving, then click Save Version again. Or make the parts again with Parts and Assembly from Branches.");
+        }
+
+        /// <summary>Returns false if SOLIDWORKS has unsaved changes in the part: they stay.</summary>
+        static bool WritePart(ISldWorks sw, string path, byte[] bytes)
+        {
+            ModelDoc2 d = VersionOpener.OpenDocument(sw, path);
+            if (d == null) return AssemblyLinks.WriteFile(path, bytes);
+            if (d.GetSaveFlag()) return false;
+            d.ForceReleaseLocks();
+            try
+            {
+                AssemblyLinks.WriteFile(path, bytes);
+            }
+            finally
+            {
+                // Also after a failed write: SOLIDWORKS locks the file again.
+                int error = d.ReloadOrReplace(false, path, true);
+                if (error != 0) Paths.Log("Reload " + path + ": error " + error);
+            }
+            return true;
+        }
+    }
 }

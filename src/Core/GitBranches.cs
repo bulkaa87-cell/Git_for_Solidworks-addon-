@@ -170,6 +170,7 @@ namespace SolidWorksGit
         public void RenameBranch(string oldName, string newName)
         {
             MustRun(new[] { "branch", "-m", oldName, newName.Trim() });
+            AssemblyLinks.RenameBranch(this, oldName, newName.Trim());
         }
 
         /// <summary>Deletes a branch. Without force, git refuses a branch whose versions are not merged.</summary>

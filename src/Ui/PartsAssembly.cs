@@ -45,6 +45,8 @@ namespace SolidWorksGit
 
             int total = plan.Count + 1;
             List<string> parts = BranchExport.WriteParts(repo, rel, plan, dir, n => { if (progress != null) progress(n, total); });
+            // A new version of a branch later updates its part file in this folder.
+            AssemblyLinks.Record(repo, rel, plan, parts);
             string why = host.MakeAssembly(assemblyPath, parts);
             if (why != null) return why;
             if (progress != null) progress(total, total);

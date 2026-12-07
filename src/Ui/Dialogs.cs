@@ -24,6 +24,8 @@ namespace SolidWorksGit
         /// <summary>Makes and saves an assembly with the parts at the origin, fixed. The assembly stays open.
         /// Returns null, or the reason of a failure.</summary>
         string MakeAssembly(string assemblyPath, IList<string> partPaths);
+        /// <summary>After a change of the branches: writes the new versions of the parts into the folders of the assemblies from branches.</summary>
+        void UpdateBranchParts(GitRepo repo, IUserUi ui);
     }
 
     static class Dpi

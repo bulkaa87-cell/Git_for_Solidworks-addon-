@@ -116,7 +116,7 @@ namespace SolidWorksGit
             Invalidate();
         }
 
-        int Gutter { get { return pad + Math.Min(Lanes, 12) * laneW + S(8); } }
+        int Gutter { get { return pad + Math.Min(Lanes, 12) * laneW + S(18); } }
 
         int LaneX(int lane) { return pad + Math.Min(lane, 11) * laneW + laneW / 2; }
 
@@ -172,10 +172,26 @@ namespace SolidWorksGit
             clip.Offset(-AutoScrollPosition.X, -AutoScrollPosition.Y);
 
             DrawGraph(g, clip);
+            FindLineNames();
             foreach (Row r in Rows)
             {
                 if (r.Top > clip.Bottom || r.Top + r.Height < clip.Top) continue;
                 DrawRow(g, r);
+            }
+        }
+
+        readonly Dictionary<int, string> lineNames = new Dictionary<int, string>();
+
+        /// <summary>Each line of the tree starts at its newest version (the top). If that version has a branch label,
+        /// the line has the name of that branch.</summary>
+        void FindLineNames()
+        {
+            lineNames.Clear();
+            foreach (Row r in Rows)
+            {
+                if (r.Graph == null || r.Commit == null || lineNames.ContainsKey(r.Graph.Color)) continue;
+                RefLabel lab = r.Commit.Refs.FirstOrDefault(l => l.Kind == "current" || l.Kind == "branch");
+                lineNames[r.Graph.Color] = lab != null ? lab.Name : null;
             }
         }
 
@@ -235,9 +251,18 @@ namespace SolidWorksGit
             }
 
             int lane = r.Graph != null ? r.Graph.Lane : 0;
-            Color laneColor = r.Graph != null ? pal.Lane(r.Graph.Color) : pal.Accent;
+            Color laneColor = RowColor(r);
             int nx = LaneX(lane), ny = NodeY(r);
             var node = new Rectangle(nx - nodeR, ny - nodeR, nodeR * 2, nodeR * 2);
+
+            // The row has the color of its line in the tree: a thin line from the node to the row,
+            // and a bar along the row (title and pictures). Thus you see which line holds which files.
+            int barX = left - S(11);
+            using (var p = new Pen(Color.FromArgb(170, laneColor), Math.Max(1f, S(1.5f))) { DashStyle = DashStyle.Dot })
+                g.DrawLine(p, nx + nodeR + S(2), ny, barX, ny);
+            using (var b = new SolidBrush(Color.FromArgb(r.IsNow ? 120 : 220, laneColor)))
+            using (var path = Rounded(new Rectangle(barX, r.Top + pad, S(4), Math.Max(S(8), r.Height - pad * 2)), S(2)))
+                g.FillPath(b, path);
             if (r.IsNow)
             {
                 using (var b = new SolidBrush(pal.Back)) g.FillEllipse(b, node);
@@ -268,30 +293,51 @@ namespace SolidWorksGit
                 x += ds.Width + S(6);
                 foreach (RefLabel lab in r.Commit.Refs)
                 {
-                    x = DrawLabel(g, lab, x, titleTop + S(2)) + S(4);
+                    x = DrawLabel(g, lab, x, titleTop + S(2), laneColor) + S(4);
                 }
             }
             var titleRect = new Rectangle(x, titleTop, Math.Max(S(40), width - x - pad), S(20));
             TextRenderer.DrawText(g, r.Title, titleFont, titleRect, pal.Text, flags);
             var detailRect = new Rectangle(left, r.Top + pad + S(20), width - left - pad, S(18));
             TextRenderer.DrawText(g, r.Detail, textFont, detailRect, pal.GrayText, flags);
+            // A version without its own branch label: the name of the branch of its line, in the color of the line.
+            string lineName;
+            if (r.Commit != null && r.Graph != null && !r.Commit.Refs.Any(l => l.Kind == "current" || l.Kind == "branch") &&
+                lineNames.TryGetValue(r.Graph.Color, out lineName) && lineName != null)
+            {
+                Size dsz = TextRenderer.MeasureText(g, r.Detail ?? "", textFont, new Size(int.MaxValue, int.MaxValue), TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
+                var nameRect = new Rectangle(detailRect.X + dsz.Width + S(8), detailRect.Y, Math.Max(S(40), detailRect.Right - detailRect.X - dsz.Width - S(8)), detailRect.Height);
+                TextRenderer.DrawText(g, "branch " + lineName, textFont, nameRect, laneColor, flags);
+            }
 
             foreach (Card c in r.Cards) DrawCard(g, c);
         }
 
-        int DrawLabel(Graphics g, RefLabel lab, int x, int y)
+        Color RowColor(Row r) { return r != null && r.Graph != null ? pal.Lane(r.Graph.Color) : pal.Accent; }
+
+        static Color TextOn(Color back)
+        {
+            return back.R * 0.299 + back.G * 0.587 + back.B * 0.114 > 150 ? Color.FromArgb(20, 20, 20) : Color.White;
+        }
+
+        int DrawLabel(Graphics g, RefLabel lab, int x, int y, Color laneColor)
         {
             string text = lab.Kind == "tag" ? "◆ " + lab.Name : lab.Kind == "current" ? "● " + lab.Name : lab.Name;
             Size sz = TextRenderer.MeasureText(g, text, labelFont, new Size(int.MaxValue, int.MaxValue), TextFormatFlags.NoPadding | TextFormatFlags.SingleLine);
             var rect = new Rectangle(x, y, sz.Width + S(10), S(16));
             Color back, fore;
-            if (lab.Kind == "current") { back = pal.Accent; fore = Color.White; }
+            // A branch label has the color of its line in the tree.
+            if (lab.Kind == "current" || lab.Kind == "branch") { back = laneColor; fore = TextOn(laneColor); }
             else if (lab.Kind == "tag") { back = pal.Dark ? Color.FromArgb(90, 76, 20) : Color.FromArgb(255, 236, 170); fore = pal.Dark ? Color.FromArgb(255, 225, 130) : Color.FromArgb(110, 80, 0); }
             else if (lab.Kind == "remote") { back = pal.Placeholder; fore = pal.GrayText; }
             else { back = pal.Dark ? Color.FromArgb(40, 70, 110) : Color.FromArgb(214, 230, 250); fore = pal.Dark ? Color.FromArgb(180, 215, 255) : Color.FromArgb(20, 70, 140); }
             using (var path = Rounded(rect, S(4)))
             using (var b = new SolidBrush(back))
                 g.FillPath(b, path);
+            if (lab.Kind == "current")
+                using (var path = Rounded(rect, S(4)))
+                using (var p = new Pen(pal.Text, Math.Max(1f, S(1.5f))))
+                    g.DrawPath(p, path);
             TextRenderer.DrawText(g, text, labelFont, rect, fore,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding |
                 TextFormatFlags.PreserveGraphicsTranslateTransform | TextFormatFlags.PreserveGraphicsClipping);
@@ -317,6 +363,9 @@ namespace SolidWorksGit
             using (var fill = new SolidBrush(c == Selected ? pal.Selected : pal.Card)) g.FillRectangle(fill, b);
             using (var pen = new Pen(hot ? pal.Accent : pal.CardBorder, hot ? S(2) : 1))
                 g.DrawRectangle(pen, b.X, b.Y, b.Width - 1, b.Height - 1);
+            // A strip at the top of the picture: the color of the line in the tree that holds this file version.
+            using (var strip = new SolidBrush(RowColor(c.Row)))
+                g.FillRectangle(strip, b.X, b.Y, b.Width, S(3));
 
             var area = new Rectangle(b.X + S(4), b.Y + S(4), ThumbPx, ThumbPx);
             if (c.Thumb != null && c.Thumb.Image != null)

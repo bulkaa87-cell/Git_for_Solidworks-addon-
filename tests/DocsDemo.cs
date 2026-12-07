@@ -40,6 +40,7 @@ static class DocsDemo
         public void AfterFilesChange(GitRepo r, List<string> reopen) { }
         public string OpenDocumentNamed(IEnumerable<string> names) { return null; }
         public string MakeAssembly(string assemblyPath, IList<string> parts) { return "The demo makes no assembly."; }
+        public void UpdateBranchParts(GitRepo r, IUserUi ui) { }
     }
 
     [STAThread]

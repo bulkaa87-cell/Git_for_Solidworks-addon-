@@ -280,6 +280,24 @@ static class LiveTest
         Check(thick.Length == 2 && Math.Abs(thick[0] - 0.020) < 1e-7 && Math.Abs(thick[1] - 0.040) < 1e-7,
               "the parts of the 2 branches: 20 mm and 40 mm: " + string.Join(", ", thick.Select(t => t * 1000)));
         Check(repo.CurrentBranch() == mainBranch && repo.ChangedTrackedFiles().Count == 0, "Parts and Assembly does not change the project");
+
+        // 13. A new version of a branch updates its part in the open assembly from branches.
+        string mainPart = Path.Combine(exportDir, exportPlan[0].FileName);
+        ModelDoc2 edit = VersionOpener.OpenFile(sw, srcPath, false);
+        AddBox(edit, 0.020, 0.005);   // branch main: 20 -> 25 mm
+        edit.EditRebuild3();
+        ui.Boxes.Clear();
+        SaveResult s4;
+        VersionSaver.SaveDocument(sw, edit, ui, false, out s4);
+        Check(s4 != null && !s4.NoChange, "branch '" + mainBranch + "' gets version 3 (25 mm)");
+        AssemblySync.Run(sw, repo, ui);
+        Check(ui.Boxes.Count == 0, "the update of the assembly parts gives no warning: " + string.Join(" | ", ui.Boxes));
+        Check(ReadShared(mainPart).SequenceEqual(repo.ReadBlob(repo.BlobOf("HEAD", srcName + ".SLDPRT"))), "the part file of the branch in the assembly folder is the new version");
+        asmDoc = VersionOpener.OpenDocument(sw, assemblyOut);
+        comps = asmDoc == null ? new Component2[0] : ((object[])((AssemblyDoc)asmDoc).GetComponents(true)).Cast<Component2>().ToArray();
+        thick = comps.Select(cc => Thickness(cc)).OrderBy(t => t).ToArray();
+        Check(thick.Length == 2 && Math.Abs(thick[0] - 0.025) < 1e-7 && Math.Abs(thick[1] - 0.040) < 1e-7,
+              "the open assembly shows the new part: 25 mm and 40 mm: " + string.Join(", ", thick.Select(t => t * 1000)));
         CloseTestDocs();
     }
 

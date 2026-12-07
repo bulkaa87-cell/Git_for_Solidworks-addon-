@@ -8,7 +8,7 @@ Usage: release.ps1 [-SkipTests]
 param([switch]$SkipTests)
 $ErrorActionPreference = 'Stop'
 $here = $PSScriptRoot
-$version = '1.4.2'
+$version = '1.4.4'
 & (Join-Path $here 'build.ps1')
 if (-not $?) { throw 'build failed' }
 $build = Join-Path $here 'build'

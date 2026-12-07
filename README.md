@@ -110,6 +110,12 @@ selected branch into a folder outside the project. The file name is the branch n
 Then the add-in makes an assembly with these parts and opens it. The add-in fixes each part at the origin of the assembly.
 Thus each part stays at the place it has in its own file. The project and its branches do not change.
 
+After a new version of the part on a branch, the add-in writes the new part into the folder of the assembly.
+If SOLIDWORKS has the part open, for example in the assembly, it loads the new part. Then the assembly shows it.
+The add-in does not replace a part with unsaved changes in SOLIDWORKS. A message tells you the file.
+The links are in the `.git` folder of the project. The add-in also links an assembly folder from a version before 1.4.4.
+The folder must be the default folder, and the file names must be the branch names.
+
 ![The branches window](docs/images/branches-dark.png)
 
 ### Old versions

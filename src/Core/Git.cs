@@ -613,6 +613,12 @@ namespace SolidWorksGit
             return r.Ok ? r.Out.Trim() : null;
         }
 
+        /// <summary>True if the repository has the object (for example a blob).</summary>
+        public bool HasObject(string id)
+        {
+            return !string.IsNullOrEmpty(id) && id != "-" && Git.Run(Root, "cat-file", "-e", id).Ok;
+        }
+
         /// <summary>Sends the current branch to the remote. Git can ask for a password in its own window.</summary>
         public GitResult Push(string remote)
         {
