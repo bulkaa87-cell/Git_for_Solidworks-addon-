@@ -50,15 +50,15 @@ tests\InstallerTest.ps1 -Setup <exe> -Work <folder>
 
 The repository is https://github.com/bulkaa87-cell/Git_for_Solidworks-addon- (branch `main`). To make a release:
 
-1. Run `release.ps1`. It writes `dist\SolidWorksGit-Setup-1.4.0.exe`, `dist\GitForSolidWorks-1.4.0.zip` and `dist\SHA256SUMS.txt`.
+1. Run `release.ps1`. It writes `dist\SolidWorksGit-Setup-1.4.2.exe`, `dist\GitForSolidWorks-1.4.2.zip` and `dist\SHA256SUMS.txt`.
 2. Send the commits and the tag:
    ```
    git push origin main
-   git push origin v1.4.0
+   git push origin v1.4.2
    ```
 3. Make the release with the GitHub CLI (or on the Releases page):
    ```
-   gh release create v1.4.0 dist\SolidWorksGit-Setup-1.4.0.exe dist\GitForSolidWorks-1.4.0.zip dist\SHA256SUMS.txt --title "Git for SOLIDWORKS 1.4.0" --notes-file CHANGELOG.md
+   gh release create v1.4.2 dist\SolidWorksGit-Setup-1.4.2.exe dist\GitForSolidWorks-1.4.2.zip dist\SHA256SUMS.txt --title "Git for SOLIDWORKS 1.4.2" --notes-file CHANGELOG.md
    ```
 
 The CI workflow (`.github/workflows/build.yml`) builds and tests the parts without SOLIDWORKS on each push.

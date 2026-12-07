@@ -13,7 +13,8 @@ with a picture of each file. A double-click opens any version of any file.
 - **Save Version with Note**: the same, with a short note such as "add the stringers".
 - **Version History**: a tree of versions, newest first. Each version shows a picture of each changed file.
   Double-click a picture to open that version as a read-only copy. An old assembly opens with its old parts.
-- **Branches**: make a branch from any version, switch, merge, rename and delete.
+  The newest version of a branch is different: a double-click opens the file of the branch, so that your changes continue the branch.
+- **Branches**: make a branch from any version, switch, merge, rename and delete. "(empty)" marks a branch whose versions are all in another branch.
   If two branches changed the same file, the merge window shows both pictures, and you select the version to keep.
 - **Change an old version**: open an old part from Version History, change it, and click Save Version.
   The add-in asks for the name of a new branch. It makes the branch from that version and saves your changes there as a new version.
@@ -82,10 +83,12 @@ Keep each project in its own folder.
 - The top row **Now** shows the files in the folder. **NOT SAVED** marks a file that changed after the last version.
 - Right-click a picture: Open, Compare with the Current File, Restore This Version, Save a Copy As, New Branch from This Version,
   Delete This Version.
-- Right-click a version row: New Branch from This Version, Add Milestone, Delete This Version, Switch to or Merge a branch, Copy the Version ID.
+- Right-click a version row: New Branch from This Version, Add Milestone, Delete This Version, Switch to, Merge or Delete a branch, Copy the Version ID.
+- Double-click the newest version of the current branch: the add-in opens the file in the folder. For another branch, it asks to switch to that branch first.
 - **Delete This Version** removes the version from the history. Each later version keeps its own files, author, date and note.
   The files in the folder do not change. A branch that ends with this version moves to the version before it.
   The add-in does not delete the first version, a merge version, a version with a milestone, or a version that is on the server.
+  If a branch is empty after the delete, the add-in asks if it must delete the branch too.
 
 ![Compare an old version with the current file](docs/images/compare-dark.png)
 

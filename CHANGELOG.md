@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.4.2 (2026-12-07)
+
+- Version History: a double-click on the newest version of a branch opens the file of the branch, not a read-only copy.
+  For the current branch, the add-in opens the file in the folder. For another branch, it asks to switch to that branch first.
+  Thus your changes continue the branch, and Save Version does not make a new branch.
+
+## 1.4.1 (2026-12-02)
+
+- Empty branches: a branch is empty when another branch has all its versions. The Branches window and the
+  Branch > Delete menu show "(empty)" after the name of such a branch.
+- Delete This Version: if a branch is empty after the delete, the add-in asks if it must delete the branch too.
+  No version goes away with the branch.
+- Version History: right-click a version row with a branch label, then click Delete Branch.
+
 ## 1.4.0 (2026-12-01)
 
 - Delete This Version (right-click a picture or a version row in Version History). The version goes away from the history.

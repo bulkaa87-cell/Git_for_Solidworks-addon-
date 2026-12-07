@@ -311,7 +311,8 @@ namespace SolidWorksGit
             list.FullRowSelect = true;
             list.HideSelection = false;
             list.MultiSelect = false;
-            list.Columns.Add("Branch", Dpi.S(180));
+            list.Columns.Add("Branch", Dpi.S(240));
+            list.ShowItemToolTips = true;
             list.Columns.Add("Newest version", Dpi.S(130));
             list.Columns.Add("Note", Dpi.S(230));
             list.Dock = DockStyle.Fill;
@@ -389,9 +390,14 @@ namespace SolidWorksGit
         void Fill()
         {
             list.Items.Clear();
+            HashSet<string> empty;
+            try { empty = repo.EmptyBranches(); }
+            catch (Exception ex) { Paths.Log("Branches: " + ex); empty = new HashSet<string>(); }
             foreach (BranchInfo b in repo.Branches().OrderByDescending(x => x.IsCurrent).ThenByDescending(x => x.Time))
             {
-                var item = new ListViewItem((b.IsCurrent ? "● " : "    ") + b.Name) { Tag = b.Name };
+                var item = new ListViewItem((b.IsCurrent ? "● " : "    ") + b.Name + (empty.Contains(b.Name) ? "   (empty)" : "")) { Tag = b.Name };
+                if (empty.Contains(b.Name))
+                    item.ToolTipText = "Empty branch: another branch has all its versions.";
                 item.SubItems.Add(b.Time.ToString("yyyy-MM-dd HH:mm"));
                 item.SubItems.Add(b.Subject);
                 if (b.IsCurrent) item.Font = new Font(list.Font, FontStyle.Bold);

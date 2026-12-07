@@ -504,6 +504,33 @@ static class OfflineTests
         Check(File.ReadAllBytes(repo.Full(rel)).SequenceEqual(v3) && repo.ChangedTrackedFiles().Contains(rel),
               "the file of the deleted version stays in the folder, as a change that is not in a version");
         Check(repo.ResolveCommit("side") == s, "the other branch does not change");
+
+        // Branches that end with a version and have no other own version: the add-in deletes them with it.
+        Git.Must(repo.Root, "checkout", "-q", "--", rel);
+        repo.SwitchBranch("side");
+        File.WriteAllBytes(repo.Full(rel), v1);
+        string c5 = repo.ResolveCommit(repo.SaveVersion(new List<string> { rel }, rel, "five").Hash);
+        repo.CreateBranch("copy-a", c5);
+        repo.CreateBranch("copy-b", c5);
+        List<string> empty = repo.BranchesEmptyAfterDelete(c5);
+        Check(empty.Count == 2 && empty.Contains("copy-a") && empty.Contains("copy-b"),
+              "the branches that end with the version are empty after the delete, the current one stays: " + string.Join(",", empty));
+        repo.SwitchBranch(main);
+        empty = repo.BranchesEmptyAfterDelete(c5);
+        Check(empty.Count == 2 && !empty.Contains("copy-a"),
+              "one branch (the first name) stays if no other branch has the version before: " + string.Join(",", empty));
+        HashSet<string> marks = repo.EmptyBranches();
+        Check(marks.Contains("copy-a") && marks.Contains("copy-b") && marks.Contains("side") && marks.Contains(main) && marks.Count == 4,
+              "EmptyBranches: 3 branches end with the same version, side has main's version 1: " + string.Join(",", marks));
+        repo.CreateBranch("tip-of-side", s);
+        empty = repo.BranchesEmptyAfterDelete(c5);
+        Check(empty.Count == 3, "all branches that end with the version are empty if another branch has the version before: " + string.Join(",", empty));
+        Check(repo.BranchesEmptyAfterDelete(c1).Count == 0, "no branch ends with version 1: no branch is empty");
+        int before = repo.Branches().Count;
+        repo.DeleteVersion(c5);
+        foreach (string b in empty) Check(repo.DeleteBranch(b, true).Ok, "delete the empty branch " + b);
+        Check(repo.Branches().Count == before - 3 && repo.ResolveCommit("side") == null && repo.ResolveCommit("tip-of-side") == s,
+              "the 3 branches of version 5 are gone, tip-of-side keeps version 4");
     }
 
     /// <summary>The name and the e-mail address for the versions: with an empty global git configuration.</summary>

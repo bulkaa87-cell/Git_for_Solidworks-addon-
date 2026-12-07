@@ -14,8 +14,8 @@ using SolidWorks.Interop.swpublished;
 [assembly: System.Reflection.AssemblyTitle("Git for SOLIDWORKS")]
 [assembly: System.Reflection.AssemblyProduct("Git for SOLIDWORKS")]
 [assembly: System.Reflection.AssemblyVersion("1.0.0.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.4.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersion("1.4.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.4.2.0")]
+[assembly: System.Reflection.AssemblyInformationalVersion("1.4.2")]
 
 namespace SolidWorksGit
 {

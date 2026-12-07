@@ -199,10 +199,13 @@ namespace SolidWorksGit
             if (current != null)
                 branchMenu.DropDownItems.Add("Rename '" + current + "'...", null, (s, e) => Run(() => BranchActions.Rename(this, repo, ui, current)));
             var delete = new ToolStripMenuItem("Delete");
+            HashSet<string> empty;
+            try { empty = repo.EmptyBranches(); }
+            catch (Exception ex) { Paths.Log("Branch menu: " + ex); empty = new HashSet<string>(); }
             foreach (BranchInfo b in others)
             {
                 string name = b.Name;
-                delete.DropDownItems.Add(name, null, (s, e) => Run(() => BranchActions.Delete(this, repo, ui, name)));
+                delete.DropDownItems.Add(name + (empty.Contains(name) ? "   (empty)" : ""), null, (s, e) => Run(() => BranchActions.Delete(this, repo, ui, name)));
             }
             delete.Enabled = others.Count > 0;
             branchMenu.DropDownItems.Add(delete);
@@ -257,6 +260,8 @@ namespace SolidWorksGit
                         rowMenu.Items.Add(new ToolStripSeparator());
                         rowMenu.Items.Add("Switch to '" + name + "'", null, (s, e) => Run(() => BranchActions.Switch(this, repo, host, ui, name)));
                         rowMenu.Items.Add("Merge '" + name + "' into '" + (currentBranch ?? "HEAD") + "'", null, (s, e) => Run(() => BranchActions.Merge(this, repo, host, ui, name)));
+                        if (name != currentBranch)
+                            rowMenu.Items.Add("Delete Branch '" + name + "'...", null, (s, e) => Run(() => BranchActions.Delete(this, repo, ui, name)));
                     }
                     else if (lab.Kind == "tag")
                     {
@@ -757,6 +762,7 @@ namespace SolidWorksGit
                     host.OpenCurrent(c.FullPath);
                     return;
                 }
+                if (c.Status != 'D' && OpenBranchFile(c)) return;
                 string commit = c.Row.Commit.Hash;
                 if (c.Status == 'D')
                 {
@@ -777,6 +783,36 @@ namespace SolidWorksGit
             {
                 Cursor = Cursors.Default;
             }
+        }
+
+        /// <summary>The newest version of a branch: open the file of the branch, so that changes continue the branch.
+        /// The current branch: open the file in the folder. Another branch: ask to switch to it first.
+        /// Returns false to open a read-only copy of the version.</summary>
+        bool OpenBranchFile(Card c)
+        {
+            if (c.Row.Commit.Refs.Any(r => r.Kind == "current"))
+            {
+                host.OpenCurrent(repo.Full(c.Rel));
+                return true;
+            }
+            RefLabel branch = c.Row.Commit.Refs.FirstOrDefault(r => r.Kind == "branch");
+            if (branch == null) return false;
+            string name = branch.Name;
+            DialogResult answer = MessageBox.Show(this,
+                "This is the newest version of branch '" + name + "'.\n\n" +
+                "Yes: switch to branch '" + name + "' and open " + c.Name + ". Your changes then continue this branch.\n" +
+                "No: open a read-only copy of the version.",
+                Paths.Product, MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
+            if (answer == DialogResult.Cancel) return true;
+            if (answer == DialogResult.No) return false;
+            string full = repo.Full(c.Rel);
+            Run(() =>
+            {
+                if (!BranchActions.Switch(this, repo, host, ui, name)) return false;
+                if (File.Exists(full)) host.OpenCurrent(full);
+                return true;
+            });
+            return true;
         }
 
         /// <summary>Makes a version from the history window: of some files (rels), or of all changed and new files (rels = null).
@@ -856,13 +892,27 @@ namespace SolidWorksGit
             if (current != null)
                 text += "\n\nThis is the newest version of the current branch '" + current.Name + "'. After the delete, " +
                         "the Now row shows the files of this version as NOT SAVED. Save Version can save them again.";
+            List<string> empty;
+            try { empty = repo.BranchesEmptyAfterDelete(c.Hash); }
+            catch (Exception ex) { MessageBox.Show(this, ex.Message, Paths.Product, MessageBoxButtons.OK, MessageBoxIcon.Information); return; }
             text += "\n\nYou cannot undo this.";
             if (MessageBox.Show(this, text, Paths.Product, MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
                 return;
             Run(() =>
             {
                 repo.DeleteVersion(c.Hash);
-                ui.Status("Git: version " + c.Short + " is deleted from the history.");
+                var deleted = new List<string>();
+                foreach (string b in empty)
+                {
+                    string q = "Branch '" + b + "' is empty now: another branch has all its versions.\n\n" +
+                               "Delete the branch '" + b + "'? No version goes away.";
+                    if (MessageBox.Show(this, q, Paths.Product, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) continue;
+                    GitResult r = repo.DeleteBranch(b, true);
+                    if (!r.Ok) throw new GitException(Git.FailText(new[] { "branch", "-D", b }, r));
+                    deleted.Add(b);
+                }
+                ui.Status("Git: version " + c.Short + " is deleted from the history" +
+                          (deleted.Count > 0 ? ", also the branch" + (deleted.Count > 1 ? "es " : " ") + string.Join(", ", deleted) : "") + ".");
                 return true;
             });
         }

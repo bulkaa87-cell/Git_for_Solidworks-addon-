@@ -389,6 +389,48 @@ namespace SolidWorksGit
             return null;
         }
 
+        /// <summary>The branches that end with this version and have no own version after the delete: each then
+        /// shows only versions that another branch has too. The current branch is never in the list. If no other
+        /// branch has the version before, one of the branches stays (the current branch, else the first name).</summary>
+        public List<string> BranchesEmptyAfterDelete(string commit)
+        {
+            var result = new List<string>();
+            string target = ResolveCommit(commit);
+            if (target == null) return result;
+            string[] parents = ParentsOf(target);
+            if (parents.Length != 1) return result;
+            List<string> ending = BranchNames("--points-at", target);
+            if (ending.Count == 0) return result;
+            string current = CurrentBranch();
+            bool parentElsewhere = BranchNames("--contains", parents[0]).Any(b => !ending.Contains(b));
+            string keep = parentElsewhere ? null : (ending.Contains(current) ? current : ending[0]);
+            foreach (string b in ending)
+                if (b != keep && b != current) result.Add(b);
+            return result;
+        }
+
+        /// <summary>The empty branches: each version of such a branch is in another branch too, thus the branch has
+        /// no own version. Two branches that end with the same version are both empty.</summary>
+        public HashSet<string> EmptyBranches()
+        {
+            var result = new HashSet<string>(StringComparer.Ordinal);
+            List<BranchInfo> all = Branches();
+            if (all.Count < 2) return result;
+            foreach (BranchInfo b in all)
+            {
+                var args = new List<string> { "rev-list", "-n", "1", b.Hash };
+                args.AddRange(all.Where(o => o.Name != b.Name).Select(o => "^" + o.Hash).Distinct());
+                if (MustRun(args).Trim().Length == 0) result.Add(b.Name);
+            }
+            return result;
+        }
+
+        List<string> BranchNames(string filter, string commit)
+        {
+            return MustRun(new[] { "for-each-ref", filter, commit, "--format=%(refname:short)", "refs/heads" })
+                .Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0).OrderBy(l => l, StringComparer.OrdinalIgnoreCase).ToList();
+        }
+
         string[] ParentsOf(string full)
         {
             string[] parts = MustRun(new[] { "rev-list", "--parents", "-n", "1", full }).Trim()
